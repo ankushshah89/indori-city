@@ -43,6 +43,8 @@
   #money{position:absolute;right:2.2vw;top:2vh;font:900 clamp(18px,3.4vw,34px) "Arial Black",Impact,sans-serif;color:#7dff8a;text-shadow:0 0 3px #000,2px 2px 0 #000,-1px -1px 0 #000}
   #stars{position:absolute;right:2.2vw;top:calc(2vh + clamp(22px,4vw,40px));font-size:clamp(14px,2.6vw,26px);letter-spacing:.1em;text-shadow:0 0 3px #000}
   #clock{position:absolute;right:2.2vw;top:calc(2vh + clamp(46px,8vw,78px));font:700 clamp(11px,1.8vw,16px) sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.38);padding:.2em .6em;border-radius:999px;border:1px solid rgba(255,255,255,.32)}
+  #radio{position:absolute;right:2.2vw;top:calc(2vh + clamp(76px,11.5vw,112px));font:700 clamp(10px,1.5vw,14px) sans-serif;color:#ffe082;text-shadow:0 0 3px #000;pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.42);padding:.2em .65em;border-radius:999px;border:1px solid rgba(255,207,63,.42);white-space:nowrap}
+  #radio.off{color:#bbb;border-color:rgba(255,255,255,.22)}
   #mm{position:absolute;left:2vw;bottom:2.2vh;width:clamp(175px,25vw,280px);height:clamp(175px,25vw,280px);border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.8),0 6px 20px rgba(0,0,0,.65);pointer-events:auto;cursor:pointer}
   #speedo{position:absolute;right:2.2vw;bottom:2.5vh;text-align:right;text-shadow:0 0 4px #000,2px 2px 0 #000}
   #vehTag{font:800 clamp(10px,1.4vw,13px) "Trebuchet MS",sans-serif;color:#ffd54f;letter-spacing:.03em;margin-bottom:2px}
@@ -100,6 +102,7 @@
   <div id="money">₹0</div>
   <div id="stars"></div>
   <div id="clock"></div>
+  <div id="radio"></div>
   <div id="obj" class="hidden"></div>
   <div id="turnHud" class="hidden"><div id="turnArr"></div><div id="turnInfo"><div id="turnDist"></div><div id="turnTxt"></div></div></div>
   <div id="toast"></div>
@@ -184,7 +187,7 @@
       <div class="krow"><span class="key">B</span> Bribe Police</div>
       <div class="krow"><span class="key">E</span> Start Mission</div>
       <div class="krow"><span class="key">R</span> Repair / Reset Car</div>
-      <div class="krow"><span class="key">T / C / V</span> Time • Cam • Mute</div>
+      <div class="krow"><span class="key">T / G / V</span> Time • Radio • Mute</div>
     </div>
     <div class="mdiv"></div>
     <div class="help" style="font-size:12px">

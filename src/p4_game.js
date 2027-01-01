@@ -1,12 +1,19 @@
 
-// ============================== SOUND ==============================
+// ============================== SOUND & INDORI FM RADIO ==============================
+const RADIO_STATIONS = [
+  { name: '📻 Desi Beats FM', bpm: 116 },
+  { name: '🌙 Rajwada Lo-Fi', bpm: 84 },
+  { name: '⚡ AB Road Bass',  bpm: 130 },
+  { name: '🔇 Radio Off',     bpm: 0 },
+];
 const sfx = (() => {
-  let ac = null, master, eng1, eng2, engF, engG, sirO, sirG, rainG, muted = false;
-  let noiseBuf = null;
+  let ac = null, master, musicG, eng1, eng2, engF, engG, sirO, sirG, rainG, muted = false;
+  let noiseBuf = null, rIdx = 0, rAcc = 0, rStep = 0;
   function init(){
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ ac = null; return; }
     master = ac.createGain(); master.gain.value = .55; master.connect(ac.destination);
+    musicG = ac.createGain(); musicG.gain.value = .32; musicG.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     eng1 = ac.createOscillator(); eng1.type = 'sawtooth'; eng2 = ac.createOscillator(); eng2.type = 'square';
     engF = ac.createBiquadFilter(); engF.type = 'lowpass'; engF.frequency.value = 600; engG = ac.createGain(); engG.gain.value = 0;
@@ -14,10 +21,40 @@ const sfx = (() => {
     sirO = ac.createOscillator(); sirO.type = 'triangle'; sirG = ac.createGain(); sirG.gain.value = 0; sirO.connect(sirG); sirG.connect(master); sirO.start();
     const rn = ac.createBufferSource(); rn.buffer = noiseBuf; rn.loop = true; const rf = ac.createBiquadFilter(); rf.type = 'bandpass'; rf.frequency.value = 1800; rf.Q.value = .4; rainG = ac.createGain(); rainG.gain.value = 0; rn.connect(rf); rf.connect(rainG); rainG.connect(master); rn.start();
   }
-  function tone(f, t0, dur, type, vol, f2){ if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, ac.currentTime + t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + t0 + dur);
-    g.gain.setValueAtTime(0, ac.currentTime + t0); g.gain.linearRampToValueAtTime(vol, ac.currentTime + t0 + .01); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + t0 + dur); o.connect(g); g.connect(master); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + dur + .05); }
-  function noise(dur, freq, vol, t0){ if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf; const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq; const g = ac.createGain(); const t = ac.currentTime + (t0 || 0);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()); s.stop(t + dur + .05); }
+  function tone(f, t0, dur, type, vol, f2, dest){ if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, ac.currentTime + t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, ac.currentTime + t0 + dur);
+    g.gain.setValueAtTime(0, ac.currentTime + t0); g.gain.linearRampToValueAtTime(vol, ac.currentTime + t0 + .01); g.gain.exponentialRampToValueAtTime(.001, ac.currentTime + t0 + dur); o.connect(g); g.connect(dest || master); o.start(ac.currentTime + t0); o.stop(ac.currentTime + t0 + dur + .05); }
+  function noise(dur, freq, vol, t0, dest, hp){ if (!ac) return; const s = ac.createBufferSource(); s.buffer = noiseBuf; const f = ac.createBiquadFilter(); f.type = hp ? 'highpass' : 'lowpass'; f.frequency.value = freq; const g = ac.createGain(); const t = ac.currentTime + (t0 || 0);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); s.connect(f); f.connect(g); g.connect(dest || master); s.start(t, Math.random()); s.stop(t + dur + .05); }
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  // Musical patterns (16th-note steps, 32-step = 2-bar loops)
+  const DESI_MEL = [62,0,65,67, 69,0,67,65, 62,0,60,62, 65,0,0,0, 69,0,72,74, 72,0,69,67, 65,0,67,65, 62,0,0,0];
+  const DESI_BAS = [38,0,0,38, 45,0,38,0, 41,0,0,41, 45,0,43,0, 38,0,0,38, 45,0,38,0, 43,0,41,0, 38,0,0,0];
+  const LOFI_CHD = [[50,57,60,64], [55,58,62,65], [48,55,58,64], [53,57,60,64]];
+  const LOFI_MEL = [74,0,0,72, 69,0,0,0, 70,0,72,0, 69,0,0,0, 72,0,0,69, 67,0,0,0, 69,0,65,0, 62,0,0,0];
+  const EDM_ARP  = [57,64,69,64, 57,64,72,69, 53,60,65,60, 55,62,67,62, 57,64,69,72, 76,72,69,64, 53,60,65,69, 55,62,67,71];
+  const EDM_BAS  = [33,33,45,33, 33,33,45,33, 29,29,41,29, 31,31,43,31];
+  function playRadioBeat(st, step){
+    const s = step % 32, s16 = step % 16;
+    if (st === 0){ // Desi Beats FM (Dhol + Tumbi groove)
+      if (s16 === 0 || s16 === 6 || s16 === 8 || s16 === 14) tone(115, 0, .16, 'sine', .34, 48, musicG); // dhol bass
+      if (s16 === 3 || s16 === 11) tone(235, 0, .09, 'triangle', .18, 155, musicG);                       // dhol slap
+      if (s16 % 2 === 1) noise(.035, 5500, .055, 0, musicG, true);                                       // ghungroo/hat
+      const b = DESI_BAS[s]; if (b) tone(mtof(b), 0, .2, 'triangle', .19, null, musicG);
+      const m = DESI_MEL[s]; if (m) tone(mtof(m), 0, .18, 'sawtooth', .085, mtof(m) * 1.003, musicG);
+    } else if (st === 1){ // Rajwada Lo-Fi (Chill Rhodes + soft beat)
+      if (s16 === 0 || s16 === 10) tone(95, 0, .18, 'sine', .26, 44, musicG);
+      if (s16 === 4 || s16 === 12) noise(.11, 1400, .11, 0, musicG);
+      if (s16 % 2 === 0) noise(.03, 6000, .035, 0, musicG, true);
+      if (s % 8 === 0){ const ch = LOFI_CHD[(s / 8) | 0]; ch.forEach(n => tone(mtof(n), 0, 1.25, 'triangle', .06, null, musicG)); }
+      const m = LOFI_MEL[s]; if (m) tone(mtof(m), 0, .42, 'sine', .09, null, musicG);
+    } else if (st === 2){ // AB Road Bass (Racing Synthwave)
+      if (s16 % 4 === 0) tone(135, 0, .15, 'sine', .36, 42, musicG);
+      if (s16 === 4 || s16 === 12) noise(.1, 2200, .14, 0, musicG);
+      if (s16 % 2 === 1) noise(.03, 7000, .06, 0, musicG, true);
+      tone(mtof(EDM_BAS[s16]), 0, .11, 'sawtooth', .11, null, musicG);
+      tone(mtof(EDM_ARP[s]), 0, .12, 'square', .065, null, musicG);
+    }
+  }
   return {
     init,
     engine(speed, thr, on){ if (!ac) return; const gear = Math.min(5, Math.floor(speed / 9)), fr = (speed - gear * 9) / 9; const f = 48 + fr * 70 + gear * 9 + thr * 8;
@@ -25,6 +62,16 @@ const sfx = (() => {
       engG.gain.setTargetAtTime(on ? .07 + thr * .07 : 0, ac.currentTime, .1); },
     siren(k, t){ if (!ac) return; sirG.gain.setTargetAtTime(k * .07, ac.currentTime, .1); sirO.frequency.setTargetAtTime(700 + 260 * Math.sin(t * 5.5), ac.currentTime, .02); },
     rain(k){ if (ac) rainG.gain.setTargetAtTime(k * .22, ac.currentTime, .3); },
+    setRadio(idx){ rIdx = ((idx % RADIO_STATIONS.length) + RADIO_STATIONS.length) % RADIO_STATIONS.length; rAcc = 0; return rIdx; },
+    radioStep(dt, active){
+      if (!ac || !musicG) return;
+      const st = RADIO_STATIONS[rIdx];
+      if (!active || !st || !st.bpm){ musicG.gain.setTargetAtTime(0, ac.currentTime, .1); return; }
+      musicG.gain.setTargetAtTime(.32, ac.currentTime, .15);
+      const stepDur = 60 / st.bpm / 4;
+      rAcc += dt;
+      if (rAcc >= stepDur){ rAcc %= stepDur; playRadioBeat(rIdx, rStep++); }
+    },
     horn(){ tone(415, 0, .38, 'square', .09); tone(520, 0, .38, 'square', .07); },
     crash(v){ noise(.35, 900, Math.min(.5, .1 + v * .03)); tone(90, 0, .25, 'sine', Math.min(.3, v * .02)); },
     coin(){ tone(988, 0, .08, 'square', .06); tone(1318, .07, .18, 'square', .06); },
@@ -80,7 +127,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyJ') action('punch'); if (e.code === 'KeyK' || e.code === 'KeyQ') action('kick');
   if (e.code === 'KeyH') action('horn'); if (e.code === 'KeyC') action('cam'); if (e.code === 'KeyE' || e.code === 'Enter') action('act');
   if (e.code === 'KeyF') action('exit'); if (e.code === 'KeyB') action('bribe');
-  if (e.code === 'KeyP' || e.code === 'Escape') action('pause'); if (e.code === 'KeyR') action('reset'); if (e.code === 'KeyT') action('time');
+  if (e.code === 'KeyP' || e.code === 'Escape') action('pause'); if (e.code === 'KeyR') action('reset'); if (e.code === 'KeyT') action('time'); if (e.code === 'KeyG') action('radio');
   if (e.code === 'KeyV') { const m = sfx.toggleMute(); toast(m ? '🔇 Awaaz band' : '🔊 Awaaz chalu'); }
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k){ keys[k] = false; e.preventDefault(); } });
@@ -280,7 +327,16 @@ function action(a){
   else if (a === 'pause') pauseGame();
   else if (a === 'reset' && !G.onFoot) resetCar();
   else if (a === 'time') cycleTimeMode();
+  else if (a === 'radio') cycleRadio();
 }
+function applyRadio(idx, silent){
+  const i = sfx.setRadio(idx);
+  save.radio = i; persist();
+  const st = RADIO_STATIONS[i], el = $('radio');
+  if (el){ el.textContent = st.name; el.classList.toggle('off', !st.bpm); }
+  if (!silent) toast(st.bpm ? `${st.name} 🎶 (G se badlo)` : '🔇 Radio band kar diya', 1.8);
+}
+function cycleRadio(){ applyRadio((save.radio ?? 0) + 1); }
 function hornScare(){ for (const t of TRAFFIC){ if (!t.spawned) continue; const dx = t.x - P.x, dz = t.z - P.z; if (dx * dx + dz * dz < 400 && Math.random() < .5) setTimeout(() => sfx.horn(), 300 + Math.random() * 500); break; } }
 function resetCar(){
   let bestD = 1e18, bx = P.x, bz = P.z, bdx = 1, bdz = 0;
@@ -952,7 +1008,7 @@ function updateZone(dt){
 // ============================== MAIN STATE ==============================
 let touchVis = null;
 function setTouchVis(v){ if (touchVis === v) return; touchVis = v; $('touch').classList.toggle('hidden', !v); }
-function pauseGame(){ if (G.state !== 'drive') return; G.state = 'pause'; $('pause').classList.remove('hidden'); $('quitMission').classList.toggle('hidden', !G.mission); for (const k in keys) keys[k] = false; sfx.engine(0, 0, false); sfx.siren(0, 0); }
+function pauseGame(){ if (G.state !== 'drive') return; G.state = 'pause'; $('pause').classList.remove('hidden'); $('quitMission').classList.toggle('hidden', !G.mission); for (const k in keys) keys[k] = false; sfx.engine(0, 0, false); sfx.siren(0, 0); sfx.radioStep(0, false); }
 function resume(){ if (G.state !== 'pause') return; G.state = 'drive'; $('pause').classList.add('hidden'); last = performance.now(); }
 $('resume').onclick = resume;
 $('quitMission').onclick = () => { endMission(false, 'MISSION CHHOD DIYA', 'Koi baat nahi bhiya, phir kabhi'); resume(); };
@@ -1042,7 +1098,7 @@ function tick(now){
   if (DEST.on){ DEST.sprite.position.y = 10 + Math.sin(G.t * 2.5) * .5; }
   updateCamera(dt, pos, !G.onFoot && !!P.ctl.nitro);
   // sound
-  sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked); sfx.rain(WORLD.rainK);
+  sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked); sfx.rain(WORLD.rainK); sfx.radioStep(dt, true);
   let cd = 1e9; for (const c of COPS) if (c.active) cd = Math.min(cd, Math.hypot(c.x - pos.x, c.z - pos.z)); sfx.siren(cd < 1e8 ? clamp(1 - cd / 220, .15, 1) : 0, G.t);
   updateHUD(dt); updateZone(dt); drawMinimap(); updateNavArrows(dt);
   G.saveT += dt; if (G.saveT > 8 && G.dirty){ G.saveT = 0; G.dirty = false; persist(); }
@@ -1135,8 +1191,11 @@ function init(){
   }
   $('clock').title = 'Click to switch Day / Night / Auto (T)';
   $('clock').onclick = () => { if (G.state === 'drive') cycleTimeMode(); };
+  $('radio').title = 'Click to switch FM Radio station (G)';
+  $('radio').onclick = () => { if (G.state === 'drive') cycleRadio(); };
   applyTimeMode(save.timeMode || 'day', true);
   applyWeatherMode(save.weatherMode || 'clear', true);
+  applyRadio(save.radio ?? 0, true);
   $('optBtn').onclick = () => $('optOv').classList.remove('hidden');
   $('ctrlBtn').onclick = () => $('ctrlOv').classList.remove('hidden');
   $('closeOpt').onclick = () => $('optOv').classList.add('hidden');
