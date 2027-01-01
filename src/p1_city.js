@@ -55,7 +55,27 @@ function tex(c, rep){ const t = new THREE.CanvasTexture(c); t.colorSpace = THREE
 function noise(g, w, h, n, a){ for (let i = 0; i < n; i++){ g.fillStyle = Math.random() < .5 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${a * .7})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); } }
 function txt(g, s, x, y, size, col, maxW, font){ g.font = (font || '900 ') + size + 'px "Trebuchet MS",Verdana,sans-serif'; g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'middle'; const m = g.measureText(s).width; if (maxW && m > maxW){ g.save(); g.translate(x, y); g.scale(maxW / m, 1); g.fillText(s, 0, 0); g.restore(); } else g.fillText(s, x, y); }
 
-const asphaltC = cnv(256, 256, (g, w, h) => { g.fillStyle = '#4a4b4e'; g.fillRect(0, 0, w, h); noise(g, w, h, 9000, .09); for (let i = 0; i < 14; i++){ g.fillStyle = `rgba(20,20,20,${Math.random() * .12})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 6 + Math.random() * 20, Math.random() * 3, 0, 7); g.fill(); } });
+const asphaltC = cnv(512, 512, (g, w, h) => {
+  g.fillStyle = '#46484c'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 26000, .09);
+  // Subtle longitudinal tire-wear polish tracks + dark oil/tar patches + hairline bitumen cracks
+  for (const tx of [w * .24, w * .38, w * .62, w * .76]){
+    const gr = g.createLinearGradient(tx - 28, 0, tx + 28, 0);
+    gr.addColorStop(0, 'rgba(30,32,35,0)'); gr.addColorStop(.5, 'rgba(26,28,32,0.18)'); gr.addColorStop(1, 'rgba(30,32,35,0)');
+    g.fillStyle = gr; g.fillRect(tx - 28, 0, 56, h);
+  }
+  for (let i = 0; i < 24; i++){
+    g.fillStyle = `rgba(18,20,22,${Math.random() * .13})`;
+    g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 14 + Math.random() * 55, 8 + Math.random() * 28, Math.random() * 3, 0, 7); g.fill();
+  }
+  g.strokeStyle = 'rgba(20,20,22,0.28)'; g.lineWidth = 1.4;
+  for (let i = 0; i < 12; i++){
+    let cx = Math.random() * w, cy = Math.random() * h;
+    g.beginPath(); g.moveTo(cx, cy);
+    for (let s = 0; s < 5; s++){ cx += (Math.random() - .5) * 34; cy += (Math.random() - .5) * 34; g.lineTo(cx, cy); }
+    g.stroke();
+  }
+});
 const asphaltT = tex(asphaltC, true);
 const paverT = tex(cnv(128, 128, (g, w, h) => { g.fillStyle = '#9b938a'; g.fillRect(0, 0, w, h); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++){ g.fillStyle = (x + y) % 3 === 0 ? '#a8574a' : (x * 7 + y * 3) % 5 === 0 ? '#8a8680' : '#b2aba1'; g.fillRect(x * 16 + 1, y * 16 + 1 + (x % 2) * 4, 14, 14); } noise(g, w, h, 2500, .08); }), true); paverT.repeat.set(110, 110);
 const plazaT = tex(cnv(128, 128, (g, w, h) => { g.fillStyle = '#c9b48f'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(90,70,40,.35)'; g.lineWidth = 2; for (let i = 0; i <= 4; i++){ g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, h); g.moveTo(0, i * 32); g.lineTo(w, i * 32); g.stroke(); } noise(g, w, h, 3000, .07); }), true);
@@ -64,64 +84,98 @@ const roofT = tex(cnv(128, 128, (g, w, h) => { g.fillStyle = '#9c968c'; g.fillRe
 const woodT = tex(cnv(64, 64, (g, w, h) => { g.fillStyle = '#8a5a2b'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 8){ g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, y, w, 1); } noise(g, w, h, 600, .1); }), true);
 const medianT = tex(cnv(64, 32, (g, w, h) => { for (let i = 0; i < 4; i++){ g.fillStyle = i % 2 ? '#222' : '#f2c200'; g.fillRect(i * 16, 0, 16, h); } }), true);
 
-// facade palettes: Indore pastel houses
+// facade palettes: Indore pastel houses (high-detail 512x512 with baked AO, weathered plaster, curtains & grilles!)
 const PALS = ['#e9c9a0', '#f1d27a', '#e8a9a0', '#a9c8d8', '#d9d4c8', '#c9e0b0', '#f0b878', '#d8b4d8'];
 function facade(base, seed){
   const r = rng(seed);
-  const lit = cnv(256, 288, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 288); });
+  const lit = cnv(512, 576, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 576); });
   const lg = lit.getContext('2d');
-  const c = cnv(256, 288, (g, w, h) => {
-    g.fillStyle = base; g.fillRect(0, 0, w, h); noise(g, w, h, 5000, .06);
+  const c = cnv(512, 576, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h); noise(g, w, h, 16000, .055);
+    // Subtle plaster weathering streaks
+    for (let i = 0; i < 18; i++){
+      const sx = r() * w, sy = r() * h;
+      g.fillStyle = 'rgba(60,48,36,0.05)'; g.fillRect(sx, sy, 14 + r() * 34, 24 + r() * 60);
+    }
     for (let f = 0; f < 3; f++){
-      const y0 = f * 96;
-      g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, y0 + 88, w, 8);           // slab line
-      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, y0 + 86, w, 2);
+      const y0 = f * 192;
+      // Baked ambient occlusion shadow under slab cornice
+      const ao = g.createLinearGradient(0, y0, 0, y0 + 26);
+      ao.addColorStop(0, 'rgba(0,0,0,0.22)'); ao.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = ao; g.fillRect(0, y0, w, 26);
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, y0 + 178, w, 14);
+      g.fillStyle = 'rgba(255,255,255,.24)'; g.fillRect(0, y0 + 174, w, 4);
       for (let k = 0; k < 2; k++){
-        const x0 = 24 + k * 128, ww = 80, wy = y0 + 18, wh = 56;
-        const balcony = r() < .3;
-        g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0 - 5, wy - 5, ww + 10, wh + 10);
-        g.fillStyle = '#f5f0e6'; g.fillRect(x0 - 3, wy - 3, ww + 6, wh + 6);
-        const glass = g.createLinearGradient(0, wy, 0, wy + wh); glass.addColorStop(0, '#5d7487'); glass.addColorStop(1, '#2a3540');
+        const x0 = 46 + k * 256, ww = 160, wy = y0 + 36, wh = 112;
+        const balcony = r() < .32;
+        // Recessed window chhajja cast shadow + crisp cream window casing
+        g.fillStyle = 'rgba(0,0,0,.32)'; g.fillRect(x0 - 12, wy - 12, ww + 24, 14);
+        g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x0 - 8, wy - 6, ww + 16, wh + 14);
+        g.fillStyle = '#f6f2ea'; g.fillRect(x0 - 6, wy - 6, ww + 12, wh + 12);
+        // Deep reflective glass interior with subtle sheer curtain drape
+        const glass = g.createLinearGradient(0, wy, 0, wy + wh); glass.addColorStop(0, '#5a768e'); glass.addColorStop(.55, '#2b3a48'); glass.addColorStop(1, '#1a232c');
         g.fillStyle = glass; g.fillRect(x0, wy, ww, wh);
-        g.fillStyle = 'rgba(255,255,255,.15)'; g.beginPath(); g.moveTo(x0, wy + wh); g.lineTo(x0 + 30, wy); g.lineTo(x0 + 44, wy); g.lineTo(x0 + 14, wy + wh); g.fill();
-        g.strokeStyle = '#ddd'; g.lineWidth = 3; g.beginPath(); g.moveTo(x0 + ww / 2, wy); g.lineTo(x0 + ww / 2, wy + wh); g.stroke();
-        if (r() < .5){ g.strokeStyle = 'rgba(40,40,40,.55)'; g.lineWidth = 1.5; for (let gx = x0 + 8; gx < x0 + ww; gx += 10){ g.beginPath(); g.moveTo(gx, wy); g.lineTo(gx, wy + wh); g.stroke(); } }
-        if (r() < .35){ g.fillStyle = '#ececec'; g.fillRect(x0 + ww + 4, wy + 26, 22, 16); g.fillStyle = '#999'; for (let i = 0; i < 4; i++) g.fillRect(x0 + ww + 6, wy + 29 + i * 3, 18, 1); }
-        if (balcony){ g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x0 - 10, wy + wh + 2, ww + 20, 10); g.fillStyle = shadeHex(base, -.25); g.fillRect(x0 - 10, wy + wh - 6, ww + 20, 10); g.strokeStyle = '#333'; g.lineWidth = 1.5; for (let bx = x0 - 8; bx < x0 + ww + 10; bx += 7){ g.beginPath(); g.moveTo(bx, wy + wh - 22); g.lineTo(bx, wy + wh - 6); g.stroke(); } g.fillStyle = '#333'; g.fillRect(x0 - 10, wy + wh - 24, ww + 20, 3); }
-        if (r() < .5){ lg.fillStyle = r() < .6 ? '#ffd28a' : '#dff4ff'; lg.fillRect(x0, wy, ww, wh); lg.fillStyle = 'rgba(0,0,0,.35)'; lg.fillRect(x0 + ww / 2 - 2, wy, 4, wh); }
+        if (r() < .6){ g.fillStyle = 'rgba(245,236,220,0.18)'; g.fillRect(x0, wy, ww * .34, wh); g.fillRect(x0 + ww * .72, wy, ww * .28, wh); }
+        // Diagonal sky sheen reflection across glass panes
+        g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.moveTo(x0, wy + wh); g.lineTo(x0 + 56, wy); g.lineTo(x0 + 84, wy); g.lineTo(x0 + 28, wy + wh); g.fill();
+        // Multi-pane mullions (vertical + horizontal transom bar)
+        g.fillStyle = '#e4e0d8'; g.fillRect(x0 + ww / 2 - 3, wy, 6, wh); g.fillRect(x0, wy + wh * .32, ww, 4);
+        // Traditional Indian iron security grille
+        if (r() < .55){ g.strokeStyle = 'rgba(32,34,38,.58)'; g.lineWidth = 2.5; for (let gx = x0 + 16; gx < x0 + ww; gx += 18){ g.beginPath(); g.moveTo(gx, wy); g.lineTo(gx, wy + wh); g.stroke(); } }
+        // Realistic AC outdoor compressor unit with circular fan grille
+        if (r() < .38){
+          const ax = x0 + ww + 8, ay = wy + 50;
+          g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(ax + 3, ay + 4, 44, 34);
+          g.fillStyle = '#eceef0'; g.fillRect(ax, ay, 44, 32);
+          g.fillStyle = '#3a4046'; g.beginPath(); g.arc(ax + 16, ay + 16, 11, 0, 7); g.fill();
+          g.fillStyle = '#9aa0a6'; for (let i = 0; i < 5; i++) g.fillRect(ax + 30, ay + 6 + i * 5, 10, 2);
+        }
+        if (balcony){
+          g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x0 - 20, wy + wh + 4, ww + 40, 18);
+          g.fillStyle = shadeHex(base, -.24); g.fillRect(x0 - 20, wy + wh - 10, ww + 40, 18);
+          g.strokeStyle = '#26282c'; g.lineWidth = 2.8; for (let bx = x0 - 16; bx < x0 + ww + 20; bx += 14){ g.beginPath(); g.moveTo(bx, wy + wh - 42); g.lineTo(bx, wy + wh - 10); g.stroke(); }
+          g.fillStyle = '#26282c'; g.fillRect(x0 - 20, wy + wh - 46, ww + 40, 6);
+        }
+        if (r() < .52){ lg.fillStyle = r() < .6 ? '#ffd28a' : '#dff4ff'; lg.fillRect(x0, wy, ww, wh); lg.fillStyle = 'rgba(0,0,0,.4)'; lg.fillRect(x0 + ww / 2 - 3, wy, 6, wh); lg.fillRect(x0, wy + wh * .32, ww, 4); }
       }
     }
   });
   const t = tex(c, true), e = tex(lit, true);
-  return new THREE.MeshStandardMaterial({ map: t, emissiveMap: e, emissive: 0xffffff, emissiveIntensity: 0, roughness: .92 });
+  return new THREE.MeshStandardMaterial({ map: t, emissiveMap: e, emissive: 0xffffff, emissiveIntensity: 0, roughness: .90 });
 }
 function shadeHex(h, a){ const c = new THREE.Color(h); const hsl = {}; c.getHSL(hsl); c.setHSL(hsl.h, hsl.s, clamp(hsl.l + a * .5, 0, 1)); return '#' + c.getHexString(); }
 
-// shop ground floor
-const shopLit = cnv(192, 128, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 192, 128); });
-const shopC = cnv(192, 128, (g, w, h) => {
+// shop ground floor (crisper Indian rolling shutters + warm display shopfronts)
+const shopLit = cnv(256, 192, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 192); });
+const shopC = cnv(256, 192, (g, w, h) => {
   const lg = shopLit.getContext('2d');
-  g.fillStyle = '#d8cfc0'; g.fillRect(0, 0, w, h); noise(g, w, h, 1500, .08);
-  // left: rolling shutter, right: open shop
-  g.fillStyle = '#8f9499'; g.fillRect(8, 34, 84, 94); for (let y = 36; y < 128; y += 5){ g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(8, y, 84, 1.5); }
-  g.fillStyle = '#3b2a1c'; g.fillRect(100, 34, 84, 94);
+  g.fillStyle = '#d6cdc0'; g.fillRect(0, 0, w, h); noise(g, w, h, 2800, .07);
+  // Left bay: corrugated steel rolling shutter with bottom lock bar
+  g.fillStyle = '#8b9299'; g.fillRect(10, 48, 112, 144);
+  for (let y = 50; y < 192; y += 7){ g.fillStyle = 'rgba(0,0,0,.24)'; g.fillRect(10, y, 112, 2); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(10, y + 2, 112, 1); }
+  g.fillStyle = '#37474f'; g.fillRect(10, 178, 112, 14);
+  // Right bay: warm open Indian dukaan with colorful stock shelves & wooden counter
+  g.fillStyle = '#3a281a'; g.fillRect(134, 48, 112, 144);
   const cols = ['#e53935', '#fdd835', '#43a047', '#1e88e5', '#fb8c00', '#8e24aa'];
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 9; i++){ g.fillStyle = cols[(i + s * 2) % 6]; g.fillRect(104 + i * 9, 50 + s * 22, 7, 14); }
-  g.fillStyle = '#6d4c2f'; g.fillRect(100, 112, 84, 16);
-  lg.fillStyle = '#ffe2a8'; lg.fillRect(100, 34, 84, 78);
-  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 28, w, 6);
+  for (let s = 0; s < 3; s++) for (let i = 0; i < 9; i++){ g.fillStyle = cols[(i + s * 2) % 6]; g.fillRect(140 + i * 11, 66 + s * 32, 9, 20); }
+  g.fillStyle = '#6d4c2f'; g.fillRect(134, 162, 112, 30);
+  g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(134, 48, 112, 114); // glass showcase sheen
+  lg.fillStyle = '#ffe0a0'; lg.fillRect(134, 48, 112, 114);
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 40, w, 10);
 });
-const shopMat = new THREE.MeshStandardMaterial({ map: tex(shopC, true), emissiveMap: tex(shopLit, true), emissive: 0xffffff, emissiveIntensity: 0, roughness: .9 });
+const shopMat = new THREE.MeshStandardMaterial({ map: tex(shopC, true), emissiveMap: tex(shopLit, true), emissive: 0xffffff, emissiveIntensity: 0, roughness: .88 });
 
-// glass towers (Vijay Nagar)
-const glassLit = cnv(128, 128, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); });
-const glassC = cnv(128, 128, (g, w, h) => {
+// glass towers (Vijay Nagar modern architectural curtain wall)
+const glassLit = cnv(256, 256, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 256, 256); });
+const glassC = cnv(256, 256, (g, w, h) => {
   const lg = glassLit.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#5e88a8'); gr.addColorStop(1, '#2c4a66'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#cfd8dc'; for (let x = 0; x <= w; x += 32) g.fillRect(x - 1, 0, 3, h); for (let y = 0; y <= h; y += 64) g.fillRect(0, y - 2, w, 5);
-  for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (Math.random() < .55){ lg.fillStyle = Math.random() < .5 ? '#cfe8ff' : '#ffe6b0'; lg.fillRect(x * 32 + 3, y * 64 + 4, 26, 56); }
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#6290b4'); gr.addColorStop(.5, '#3b6282'); gr.addColorStop(1, '#233d56'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.beginPath(); g.moveTo(0, h); g.lineTo(w * .45, 0); g.lineTo(w * .68, 0); g.lineTo(w * .23, h); g.fill();
+  g.fillStyle = '#cfd8dc'; for (let x = 0; x <= w; x += 64) g.fillRect(x - 2, 0, 4, h); for (let y = 0; y <= h; y += 128) g.fillRect(0, y - 4, w, 10);
+  g.fillStyle = 'rgba(0,0,0,.22)'; for (let y = 0; y <= h; y += 128) g.fillRect(0, y + 6, w, 12); // spandrel band
+  for (let x = 0; x < 4; x++) for (let y = 0; y < 2; y++) if (Math.random() < .58){ lg.fillStyle = Math.random() < .5 ? '#cfe8ff' : '#ffe6b0'; lg.fillRect(x * 64 + 6, y * 128 + 18, 52, 98); }
 });
-const glassMat = new THREE.MeshStandardMaterial({ map: tex(glassC, true), emissiveMap: tex(glassLit, true), emissive: 0xffffff, emissiveIntensity: 0, roughness: .25, metalness: .5 });
+const glassMat = new THREE.MeshStandardMaterial({ map: tex(glassC, true), emissiveMap: tex(glassLit, true), emissive: 0xffffff, emissiveIntensity: 0, roughness: .20, metalness: .62 });
 
 // Rajwada textures
 const rwStoneT = tex(cnv(128, 288, (g, w, h) => {
@@ -846,18 +900,26 @@ function buildRajwada(cx, cz){
   // Front Royal Gardens + Circular Tiered Marble Fountain + Devi Ahilya Bai Holkar Statue!
   gb('grass').box(cx - 32, .15, cz - 9, cx - 10, .35, cz + 1, 4, 1, 'nsewt');
   gb('grass').box(cx + 10, .15, cz - 9, cx + 32, .35, cz + 1, 4, 1, 'nsewt');
-  // Tiered Royal Fountain in front of gate
+  // Tiered Royal Fountain in front of gate + sparkling water jet column!
   addMesh(new THREE.CylinderGeometry(4.4, 4.7, .65, 20), M.marble, cx, .48, cz - 3.6);
   addMesh(new THREE.CircleGeometry(4.0, 20), M.water, cx, .82, cz - 3.6, -Math.PI / 2, 0, 0, false);
   addMesh(new THREE.CylinderGeometry(.45, .65, 2.2, 12), M.marble, cx, 1.5, cz - 3.6);
   addMesh(new THREE.CylinderGeometry(1.7, .7, .45, 16), M.marble, cx, 2.4, cz - 3.6);
-  // Devi Ahilya Bai Holkar Statue on stepped octagonal marble pedestal
+  addMesh(new THREE.CylinderGeometry(.12, .24, 1.9, 10), M.water, cx, 3.5, cz - 3.6, 0, 0, 0, false);
+  addMesh(new THREE.TorusGeometry(.95, .10, 6, 16), M.water, cx, 2.75, cz - 3.6, Math.PI / 2, 0, 0, false);
+  // Warm heritage floodlight glow pools along Rajwada facade
+  for (const gx of [-22, -10, 0, 10, 22]) glowSpots.push([cx + gx, cz + 1.5, 8.5, 0xffc46b]);
+  // Devi Ahilya Bai Holkar Statue on stepped octagonal marble pedestal + decorative perimeter bollards
   addBoxCol(cx - 2.4, cz - 14.8, cx + 2.4, cz - 10.0);
   const sz = cz - 12.4;
   addMesh(new THREE.CylinderGeometry(2.8, 3.2, .55, 8), M.sandstone, cx, .42, sz);
   addMesh(new THREE.CylinderGeometry(2.1, 2.4, .65, 8), M.marble, cx, 1.0, sz);
   addMesh(new THREE.CylinderGeometry(1.4, 1.6, 2.2, 8), M.marble, cx, 2.4, sz);
   addMesh(new THREE.CylinderGeometry(1.65, 1.45, .30, 8), M.sandstone, cx, 3.65, sz);
+  for (let i = 0; i < 8; i++){
+    const a = i * (Math.PI / 4) + .39;
+    addMesh(new THREE.CylinderGeometry(.10, .14, .88, 6), M.sandstone, cx + Math.cos(a) * 3.35, .60, sz + Math.sin(a) * 3.35);
+  }
   // Sculpted bronze statue silhouette (draped royal saree base, torso, head, crown/halo)
   addMesh(new THREE.CylinderGeometry(.48, .92, 1.35, 12), M.bronze, cx, 4.45, sz);
   addMesh(new THREE.CapsuleGeometry(.36, .65, 4, 10), M.bronze, cx, 5.45, sz);
@@ -1082,6 +1144,17 @@ function buildAirport(cx, cz){
   addJ(new THREE.CylinderGeometry(1.65, 1.65, 22, 16), M.white, 0, 0, 0, Math.PI / 2); // fuselage
   addJ(new THREE.SphereGeometry(1.65, 14, 10), M.white, 0, 0, 11); // nose cone
   addJ(new THREE.ConeGeometry(1.65, 6.2, 14), M.white, 0, .25, -14.1, -Math.PI / 2); // tail cone
+  // Cockpit windshield wrap + passenger window strips + saffron livery stripe
+  addJ(new THREE.CylinderGeometry(1.45, 1.56, .75, 12, 1, false, -1.1, 2.2), M.dark, 0, .48, 10.6, Math.PI / 2);
+  for (const s of [-1, 1]){
+    addJ(new THREE.BoxGeometry(.08, .34, 17.5), M.dark, s * 1.64, .32, .5);
+    addJ(new THREE.BoxGeometry(.09, .24, 21.0), M.saffron, s * 1.64, -.12, 0);
+    // Landing gear struts + tires
+    addJ(new THREE.CylinderGeometry(.12, .12, 1.5, 6), M.steel, s * 2.4, -1.55, -1.2);
+    addJ(new THREE.CylinderGeometry(.42, .42, .36, 10), M.dark, s * 2.4, -2.1, -1.2, 0, 0, Math.PI / 2);
+  }
+  addJ(new THREE.CylinderGeometry(.10, .10, 1.5, 6), M.steel, 0, -1.55, 8.8);
+  addJ(new THREE.CylinderGeometry(.34, .34, .28, 10), M.dark, 0, -2.1, 8.8, 0, 0, Math.PI / 2);
   // Swept main wings + winglets + twin under-wing turbofan engine pods
   for (const s of [-1, 1]){
     addJ(new THREE.BoxGeometry(11.5, .28, 3.6), M.steel, s * 6.2, -.4, -.5, 0, -s * .34, 0);
@@ -1176,4 +1249,46 @@ function buildInstancedProps(){
   const cols = [0xff5252, 0xffd740, 0x69f0ae, 0x40c4ff, 0xff80ab];
   bulbs.forEach(([x, y, z, k], i) => { d.position.set(x, y, z); d.scale.set(1, 1, 1); d.updateMatrix(); sl.setMatrixAt(i, d.matrix); sl.setColorAt(i, tc.set(cols[k % 5])); });
   sl.frustumCulled = false; scene.add(sl); SLIGHTS.mat = sm;
+  // 3D Indore Swachh Bharat Twin Dustbins (Green Wet + Blue Dry — iconic in India's #1 cleanest city!)
+  const binPositions = [];
+  for (let i = 0; i < lampsPos.length; i += 4){
+    const [lx, lz, dx, dz] = lampsPos[i];
+    binPositions.push([lx - dz * 1.6, lz + dx * 1.6, Math.atan2(dx, dz)]);
+  }
+  if (binPositions.length){
+    const bStand = boxG(1.1, .08, .12); bStand.translate(0, .48, 0);
+    const bPost = new THREE.CylinderGeometry(.04, .04, .85, 6); bPost.translate(0, .42, 0);
+    const bGreen = new THREE.CylinderGeometry(.22, .19, .62, 10); bGreen.translate(-.32, .52, 0);
+    const bBlue = new THREE.CylinderGeometry(.22, .19, .62, 10); bBlue.translate(.32, .52, 0);
+    const bLidG = new THREE.SphereGeometry(.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); bLidG.translate(-.32, .83, 0);
+    const bLidB = new THREE.SphereGeometry(.22, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); bLidB.translate(.32, .83, 0);
+    const binGeo = mergeParts([
+      { g: bStand, c: 0x37474f }, { g: bPost, c: 0x37474f },
+      { g: bGreen, c: 0x2e7d32 }, { g: bLidG, c: 0x1b5e20 },
+      { g: bBlue, c: 0x1565c0 }, { g: bLidB, c: 0x0d47a1 }
+    ]);
+    const binMesh = new THREE.InstancedMesh(binGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: .2 }), binPositions.length);
+    binPositions.forEach(([x, z, ry], i) => { d.position.set(x, .15, z); d.rotation.set(0, ry, 0); d.scale.set(1, 1, 1); d.updateMatrix(); binMesh.setMatrixAt(i, d.matrix); });
+    binMesh.castShadow = true; binMesh.frustumCulled = false; scene.add(binMesh);
+  }
+  // 3D Traffic Signal Gantries at major Indore Chaurahas!
+  const sigNodes = [4, 8, 11, 13, 15, 16, 19, 22, 24, 26];
+  const sMast = new THREE.CylinderGeometry(.11, .15, 6.4, 8); sMast.translate(0, 3.2, 0);
+  const sArm = new THREE.CylinderGeometry(.08, .10, 4.2, 8); sArm.rotateZ(Math.PI / 2); sArm.translate(2.0, 6.2, 0);
+  const sBox = boxG(.44, 1.32, .38); sBox.translate(3.6, 5.75, 0);
+  const sGeo = mergeParts([{ g: sMast, c: 0x2e3338 }, { g: sArm, c: 0x2e3338 }, { g: sBox, c: 0x181a1d }]);
+  const sLightGeo = mergeParts([
+    { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 6.14, .19), c: 0xff2222 },
+    { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 5.75, .19), c: 0xffab00 },
+    { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 5.36, .19), c: 0x00e676 }
+  ]);
+  const sigMesh = new THREE.InstancedMesh(sGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .48, metalness: .65 }), sigNodes.length);
+  const sigLights = new THREE.InstancedMesh(sLightGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), sigNodes.length);
+  sigNodes.forEach((ni, i) => {
+    const [nx, nz] = NODES[ni];
+    d.position.set(nx + 9.4, .15, nz - 9.4); d.rotation.set(0, -Math.PI * .75, 0); d.scale.set(1, 1, 1); d.updateMatrix();
+    sigMesh.setMatrixAt(i, d.matrix); sigLights.setMatrixAt(i, d.matrix);
+  });
+  sigMesh.castShadow = true; sigMesh.frustumCulled = sigLights.frustumCulled = false;
+  scene.add(sigMesh); scene.add(sigLights);
 }
