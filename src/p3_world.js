@@ -113,35 +113,42 @@ function updateHeadlights(){ const nk = WORLD.nightK; const on = Math.max(nk, WO
 
 // ============================== PEDESTRIANS ==============================
 const PEDS = [], PED_N = LOWQ ? 60 : 130;
-let pedTorso, pedHead, pedLegL, pedLegR, pedArmL, pedArmR;
+let pedTorso, pedHead, pedLegL, pedLegR, pedArmL, pedArmR, pedShadow;
 const CLOTH = [0xe53935, 0xfdd835, 0x43a047, 0x1e88e5, 0xfb8c00, 0x8e24aa, 0xf06292, 0xfafafa, 0x00897b, 0x5e35b1, 0xd81b60, 0x3949ab];
 const PANTS = [0x1f2a38, 0x2c3e50, 0x3e352f, 0x4a5568, 0x263238, 0x5d4037, 0x1a237e, 0x37474f];
 const SKIN = [0x8d5524, 0xa86b3c, 0xc68642, 0x764522];
 function buildPeds(){
   const mat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76 });
-  // sculpted anatomical torso (tapered chest/shoulders + waist/belt) pivoted at hip (y=0.84)
+  // sculpted anatomical torso (tapered chest/shoulders + collar + waist/belt) pivoted at hip (y=0.84)
   const chestG = new THREE.CylinderGeometry(.20, .155, .52, 10); chestG.scale(1.12, 1, .62);
   const waistG = new THREE.CylinderGeometry(.16, .17, .10, 10); waistG.scale(1.08, 1, .65);
+  const collarG = new THREE.CylinderGeometry(.085, .105, .06, 8); collarG.scale(1.05, 1, .85);
   const torsoG = mergeParts([
     { g: at(chestG, 0, .29, 0), c: 0xffffff },
-    { g: at(waistG, 0, .03, 0), c: 0x2a2a2e }
+    { g: at(collarG, 0, .55, 0), c: 0xe6e6e6 },
+    { g: at(waistG, 0, .03, 0), c: 0x26262a }
   ]);
-  // sculpted head + neck + styled hair + subtle eyes (skin tinted via instanceColor)
+  // sculpted head + neck + styled hair + ears + subtle nose & eyes (skin tinted via instanceColor)
   const skullG = new THREE.SphereGeometry(.134, 12, 10); skullG.scale(.92, 1.08, .96);
   const hairG = new THREE.SphereGeometry(.142, 12, 8, 0, Math.PI * 2, 0, Math.PI * .58); hairG.scale(.96, 1.05, 1.0);
   const headG = mergeParts([
     { g: at(new THREE.CylinderGeometry(.056, .066, .11, 8), 0, .04, 0), c: 0xffffff },
     { g: at(skullG, 0, .20, 0), c: 0xffffff },
+    { g: at(new THREE.SphereGeometry(.028, 6, 6), .122, .19, .005), c: 0xffffff }, // ear R
+    { g: at(new THREE.SphereGeometry(.028, 6, 6), -.122, .19, .005), c: 0xffffff }, // ear L
+    { g: at(new THREE.SphereGeometry(.020, 6, 6), 0, .185, .130), c: 0xffffff }, // nose
     { g: at(hairG, 0, .22, -.012), c: 0x1e1611 },
-    { g: at(boxG(.032, .022, .026), .046, .21, .122), c: 0x141414 },
-    { g: at(boxG(.032, .022, .026), -.046, .21, .122), c: 0x141414 }
+    { g: at(boxG(.030, .020, .024), .046, .21, .122), c: 0x141414 },
+    { g: at(boxG(.030, .020, .024), -.046, .21, .122), c: 0x141414 }
   ]);
-  // tapered anatomical legs + sculpted rounded shoes pivoted at hip
+  // tapered anatomical legs + sculpted rounded shoes with white sole trim pivoted at hip
   const shoeG = new THREE.CapsuleGeometry(.052, .12, 4, 8); shoeG.rotateX(Math.PI / 2);
+  const soleG = boxG(.095, .024, .21);
   const legG = mergeParts([
     { g: at(new THREE.CylinderGeometry(.082, .065, .38, 8), 0, -.19, 0), c: 0xffffff },
     { g: at(new THREE.CylinderGeometry(.065, .050, .38, 8), 0, -.56, 0), c: 0xffffff },
-    { g: at(shoeG, 0, -.79, .045), c: 0x222428 }
+    { g: at(shoeG, 0, -.78, .045), c: 0x222428 },
+    { g: at(soleG, 0, -.828, .045), c: 0xd8dce0 }
   ]);
   // rounded shoulder + tapered sleeve + forearm + hand pivoted at shoulder
   const armG = mergeParts([
@@ -156,6 +163,12 @@ function buildPeds(){
   pedLegR = new THREE.InstancedMesh(legG, mat(), PED_N);
   pedArmL = new THREE.InstancedMesh(armG, mat(), PED_N);
   pedArmR = new THREE.InstancedMesh(armG, mat(), PED_N);
+  pedShadow = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(.95, .95).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: carShadowT, transparent: true, opacity: .48, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+    PED_N
+  );
+  pedShadow.frustumCulled = false; pedShadow.renderOrder = 1; scene.add(pedShadow);
   const all = [pedTorso, pedHead, pedLegL, pedLegR, pedArmL, pedArmR];
   all.forEach(m => { m.castShadow = !LOWQ; m.frustumCulled = false; scene.add(m); });
   pedTorso.castShadow = true;
@@ -398,10 +411,16 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
     setPart(pedLegR, .10, 0, 0, lR, p.hit > 0 ? .12 : 0);
     setPart(pedArmL, -.27, .48, 0, aL, aLs);
     setPart(pedArmR, .27, .48, 0, aR, aRs);
+    if (pedShadow){
+      _pedPart.position.set(p.x, groundAt(p.x, p.z) + .035, p.z);
+      _pedPart.rotation.set(0, 0, 0); _pedPart.scale.setScalar(p.sc); _pedPart.updateMatrix();
+      pedShadow.setMatrixAt(i, _pedPart.matrix);
+    }
   }
   pedTorso.instanceMatrix.needsUpdate = pedHead.instanceMatrix.needsUpdate = true;
   pedLegL.instanceMatrix.needsUpdate = pedLegR.instanceMatrix.needsUpdate = true;
   pedArmL.instanceMatrix.needsUpdate = pedArmR.instanceMatrix.needsUpdate = true;
+  if (pedShadow) pedShadow.instanceMatrix.needsUpdate = true;
 }
 // Player punch/kick hit detection -> pedestrian flees, falls, or fights back!
 function meleeHitPeds(px, pz, th, type, onEvt){
@@ -439,7 +458,7 @@ function meleeHitPeds(px, pz, th, type, onEvt){
 }
 
 // ============================== COWS (SCULPTED 3D INDIAN ZEBU / DESI COWS) ==============================
-const COWS = [], COW_N = LOWQ ? 8 : 13; let cowMesh, cowMsgCd = 0;
+const COWS = [], COW_N = LOWQ ? 8 : 13; let cowMesh, cowShadow, cowMsgCd = 0;
 function buildCows(){
   const W = 0xffffff, P = 0xd9a296, B = 0x2a2420, H = 0x3b3530, parts = [];
   // Rounded barrel torso + hindquarters + iconic Indian Zebu shoulder hump & hanging dewlap
@@ -451,12 +470,13 @@ function buildCows(){
   parts.push({ g: at(neckG, 0, 1.24, .82), c: W });
   const dewlapG = new THREE.CapsuleGeometry(.09, .38, 4, 8); dewlapG.rotateX(.42);
   parts.push({ g: at(dewlapG, 0, .94, .82), c: W }); // hanging dewlap
-  // Sculpted sloping bovine head + snout + warm pink muzzle + eyes
-  const headG = new THREE.CylinderGeometry(.13, .21, .50, 10); headG.rotateX(1.25);
+  // Sculpted sloping bovine head + snout + warm pink muzzle + nostrils & eyes
+  const headG = new THREE.CylinderGeometry(.125, .21, .50, 10); headG.rotateX(1.25);
   parts.push({ g: at(headG, 0, 1.32, 1.18), c: W });
-  const muzG = new THREE.SphereGeometry(.14, 10, 8); muzG.scale(1.05, .85, .95);
+  const muzG = new THREE.SphereGeometry(.13, 10, 8); muzG.scale(1.06, .82, .92);
   parts.push({ g: at(muzG, 0, 1.20, 1.40), c: P });
   for (const sx of [-1, 1]){
+    parts.push({ g: at(new THREE.SphereGeometry(.020, 6, 5), sx * .048, 1.20, 1.505), c: 0x3a2422 }); // nostrils
     parts.push({ g: at(new THREE.SphereGeometry(.034, 6, 6), sx * .15, 1.37, 1.16), c: 0x111111 }); // eyes
     // Droopy leaf-shaped Indian cow ears
     const earG = new THREE.SphereGeometry(.13, 8, 6); earG.scale(1.3, .38, .65); earG.rotateZ(-sx * .45);
@@ -484,6 +504,12 @@ function buildCows(){
   parts.push({ g: at(patchG, .06, 1.14, -.16), c: 0x9e7a62 });
   cowMesh = new THREE.InstancedMesh(mergeParts(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86 }), COW_N);
   cowMesh.castShadow = true; cowMesh.receiveShadow = true; cowMesh.frustumCulled = false;
+  cowShadow = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(1.5, 2.3).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: carShadowT, transparent: true, opacity: .55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+    COW_N
+  );
+  cowShadow.frustumCulled = false; cowShadow.renderOrder = 1; scene.add(cowShadow);
   const cowCols = [0xf2ece2, 0xe8dfd0, 0xd8c3a8, 0xf6f3ee, 0xc8a484, 0x8d6e63, 0x5d4b42];
   const cc = new THREE.Color();
   for (let i = 0; i < COW_N; i++){
@@ -495,6 +521,7 @@ function buildCows(){
 }
 function stepCows(dt, car, playerSpeed, onCowHit){
   cowMsgCd -= dt; const d = stepPeds.d2 || (stepPeds.d2 = new THREE.Object3D());
+  const setCowSh = (i, c) => { if (cowShadow){ d.position.set(c.x, groundAt(c.x, c.z) + .035, c.z); d.rotation.set(0, c.th, 0); d.scale.set(1, 1, 1); d.updateMatrix(); cowShadow.setMatrixAt(i, d.matrix); } };
   const cfx = car.th !== undefined ? Math.sin(car.th) : 0, cfz = car.th !== undefined ? Math.cos(car.th) : 1, crx = -cfz, crz = cfx;
   COWS.forEach((c, i) => {
     if (!c.ok || Math.hypot(c.x - car.x, c.z - car.z) > 260){
@@ -542,6 +569,7 @@ function stepCows(dt, car, playerSpeed, onCowHit){
         if (c.hit <= 0){ c.phase = 'walk'; c.roll = c.pitch = 0; c.y = gy; c.walk = 1.6; c.t = 4; }
       }
       d.position.set(c.x, c.y, c.z); d.rotation.set(c.pitch, c.th, c.roll); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
+      setCowSh(i, c);
       return;
     }
     // Check OBB impact with player vehicle matched to actual vehicle dimensions
@@ -564,6 +592,7 @@ function stepCows(dt, car, playerSpeed, onCowHit){
           c.wp = (Math.random() - .5) * 2.5;
           onCowHit(c, vImp);
           d.position.set(c.x, c.y, c.z); d.rotation.set(c.pitch, c.th, c.roll); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
+          setCowSh(i, c);
           return;
         }
       }
@@ -579,8 +608,10 @@ function stepCows(dt, car, playerSpeed, onCowHit){
     c.y = groundAt(c.x, c.z);
     const sway = c.walk ? Math.sin(WORLD.t * 4.5 * c.walk + c.ph) : 0;
     d.position.set(c.x, c.y + Math.abs(sway) * .04, c.z); d.rotation.set(sway * .03, c.th, sway * .05); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
+    setCowSh(i, c);
   });
   cowMesh.instanceMatrix.needsUpdate = true;
+  if (cowShadow) cowShadow.instanceMatrix.needsUpdate = true;
 }
 function hornScatter(x, z){
   let cowMoved = false;

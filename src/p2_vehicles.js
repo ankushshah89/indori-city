@@ -346,16 +346,38 @@ function suvParts(L, W){
 function mergeLights(list){ return mergeParts(list.map(([g, c]) => ({ g, c }))); }
 // traffic sedan geometry (paint parts white so instanceColor tints them)
 function trafficSedanGeo(){
-  const p = sedanParts(4.35, 1.80);
+  const L = 4.35, W = 1.80, h = L / 2, hw = W / 2;
+  const p = sedanParts(L, W);
   const wheelRimParts = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => ({ g: at(rotG(cylG(.21, .21, .27, 10), 0, 0, Math.PI / 2), sx * .78, .35, sz * 1.21), c: CHROME }));
+  const extras = [
+    // Chrome grille bar, emblems, tailgate garnish, exhaust tips & MP09 plates
+    { g: at(boxG(W * .50, .035, .04), 0, .58, h + .04), c: CHROME },
+    { g: at(rotG(cylG(.055, .055, .03, 10), Math.PI / 2, 0, 0), 0, .66, h + .04), c: CHROME },
+    { g: at(boxG(W * .58, .035, .03), 0, .82, -h - .01), c: CHROME },
+    { g: at(rotG(cylG(.05, .05, .03, 10), Math.PI / 2, 0, 0), 0, .88, -h - .01), c: CHROME },
+    { g: at(rotG(cylG(.042, .042, .16, 8), Math.PI / 2, 0, 0), hw * .56, .28, -h - .04), c: CHROME },
+    { g: at(rotG(cylG(.042, .042, .16, 8), Math.PI / 2, 0, 0), -hw * .56, .28, -h - .04), c: CHROME },
+    { g: at(boxG(.48, .11, .03), 0, .42, h + .06), c: 0xf0f2f5 },
+    { g: at(boxG(.48, .11, .03), 0, .54, -h - .02), c: 0xf0f2f5 },
+    { g: at(boxG(.04, .09, .18), 0, 1.48, -.82), c: 0x1a1c20 }, // shark-fin antenna
+    ...[-1, 1].map(sx => ({ g: at(boxG(.025, .03, L * .36), sx * (hw * .92), .98, -.06), c: CHROME })) // beltline
+  ];
+  const extraLights = [
+    [at(boxG(.14, .05, .05), hw * .62, .82, -h - .01), 0xf8fcff],
+    [at(boxG(.14, .05, .05), -hw * .62, .82, -h - .01), 0xf8fcff],
+    [at(boxG(.11, .05, .05), hw * .78, .82, -h - .01), 0xff9800],
+    [at(boxG(.11, .05, .05), -hw * .78, .82, -h - .01), 0xff9800],
+    [at(boxG(.34, .035, .04), 0, 1.42, -1.10), 0xff2020]
+  ];
   return {
     body: mergeParts([
       ...p.paint.map(g => ({ g, c: 0xffffff })),
       ...p.glass.map(g => ({ g, c: 0x1a222b })),
       ...p.dark.map(g => ({ g, c: 0x22252a })),
-      ...wheelRimParts
+      ...wheelRimParts,
+      ...extras
     ]),
-    lights: mergeLights(p.lights)
+    lights: mergeLights([...p.lights, ...extraLights])
   };
 }
 
@@ -508,10 +530,16 @@ function scooterGeo(){
   ]), c: S });
   parts.push({ g: tubeG([[-.16, .74, -.64], [-.14, .78, -.88], [.14, .78, -.88], [.16, .74, -.64]], .022, 10, 6), c: C });
   parts.push({ g: tubeG([[-.36, 1.05, .52], [-.18, 1.05, .58], [.18, 1.05, .58], [.36, 1.05, .52]], .022, 8, 6), c: K });
-  for (const sx of [-1, 1]) parts.push({ g: at(rotG(cylG(.055, .055, .02, 8), Math.PI / 2, 0, 0), sx * .26, 1.22, .56), c: K });
+  for (const sx of [-1, 1]){
+    parts.push({ g: tubeG([[sx * .22, 1.07, .55], [sx * .27, 1.22, .56]], .009, 4, 5), c: C });
+    parts.push({ g: at(rotG(cylG(.055, .055, .02, 8), Math.PI / 2, 0, 0), sx * .27, 1.23, .56), c: K });
+  }
   parts.push({ g: at(rotG(cylG(.05, .055, .48, 8), Math.PI / 2, 0, 0), .22, .32, -.56), c: K });
-  // Front fork + lathed wheels with alloy hubs
+  parts.push({ g: at(boxG(.16, .18, .03), 0, .44, -.86), c: K }); // rear mudflap
+  parts.push({ g: at(boxG(.15, .09, .02), 0, .50, -.88), c: 0xf2f4f7 }); // rear MP09 plate
+  // Front fork + lathed wheels with alloy hubs + front brake disc
   parts.push({ g: at(rotG(cylG(.035, .035, .42, 6), -.22, 0, 0), 0, .44, .64), c: C });
+  parts.push({ g: at(rotG(cylG(.16, .16, .02, 10), 0, 0, Math.PI / 2), -.07, .24, .68), c: 0x9aa4ae });
   for (const z of [.68, -.62]){
     parts.push({ g: at(wheelG(.24, .12), 0, .24, z), c: TYRE });
     parts.push({ g: at(rotG(cylG(.14, .14, .14, 10), 0, 0, Math.PI / 2), 0, .24, z), c: C });
@@ -528,7 +556,9 @@ function scooterGeo(){
     body: mergeParts(parts),
     lights: mergeLights([
       [at(boxG(.20, .11, .05), 0, 1.06, .70), 0xfff4cc],
-      [at(boxG(.16, .09, .05), 0, .64, -.90), 0xff1a1a]
+      [at(boxG(.16, .09, .05), 0, .64, -.90), 0xff1a1a],
+      [at(boxG(.06, .05, .04), .13, .64, -.89), 0xffa000],
+      [at(boxG(.06, .05, .04), -.13, .64, -.89), 0xffa000]
     ])
   };
 }
@@ -562,14 +592,20 @@ function bikeGeo(){
   ]), c: K });
   parts.push({ g: at(rotG(cylG(.34, .34, .14, 12, 1, false, -.4, Math.PI * .75), 0, 0, Math.PI / 2), 0, .32, .76), c: P });
   parts.push({ g: at(rotG(cylG(.34, .34, .16, 12, 1, false, Math.PI * .2, Math.PI * .75), 0, 0, Math.PI / 2), 0, .32, -.74), c: P });
-  // Swept cruiser handlebars + twin chrome dials + long chrome peashooter exhaust
+  // Swept cruiser handlebars + twin chrome dials + mirrors + long chrome peashooter exhaust + rear MP09 plate
   parts.push({ g: tubeG([[-.38, 1.04, .46], [-.18, 1.06, .54], [.18, 1.06, .54], [.38, 1.04, .46]], .022, 8, 6), c: C });
+  for (const sx of [-1, 1]){
+    parts.push({ g: tubeG([[sx * .24, 1.06, .52], [sx * .30, 1.22, .50]], .009, 4, 5), c: C });
+    parts.push({ g: at(rotG(cylG(.055, .055, .02, 8), Math.PI / 2, 0, 0), sx * .31, 1.23, .50), c: C });
+  }
   parts.push({ g: at(cylG(.04, .04, .05, 8), .05, 1.06, .60), c: C });
   parts.push({ g: at(cylG(.04, .04, .05, 8), -.05, 1.06, .60), c: C });
   parts.push({ g: tubeG([[.12, .56, .22], [.18, .34, .26], [.19, .30, -.15], [.19, .34, -.84]], .042, 12, 8), c: C }); // iconic Bullet silencer
+  parts.push({ g: at(boxG(.16, .10, .02), 0, .58, -.92), c: 0xf2f4f7 }); // rear MP09 plate
   // Round retro chrome headlight housing
   parts.push({ g: at(rotG(cylG(.11, .09, .14, 12), Math.PI / 2, 0, 0), 0, .94, .68), c: C });
-  // Lathed motorcycle wheels with alloy hubs + brake discs
+  // Lathed motorcycle wheels with alloy hubs + front brake disc
+  parts.push({ g: at(rotG(cylG(.20, .20, .02, 10), 0, 0, Math.PI / 2), -.08, .31, .76), c: 0x9aa4ae });
   for (const z of [.76, -.74]){
     parts.push({ g: at(wheelG(.31, .13), 0, .31, z), c: TYRE });
     parts.push({ g: at(rotG(cylG(.19, .19, .14, 12), 0, 0, Math.PI / 2), 0, .31, z), c: C });
@@ -586,7 +622,9 @@ function bikeGeo(){
     body: mergeParts(parts),
     lights: mergeLights([
       [at(rotG(cylG(.095, .095, .04, 12), Math.PI / 2, 0, 0), 0, .94, .75), 0xfff4cc],
-      [at(boxG(.13, .09, .05), 0, .72, -.84), 0xff1a1a]
+      [at(boxG(.13, .09, .05), 0, .72, -.84), 0xff1a1a],
+      [at(boxG(.05, .05, .04), .13, .72, -.84), 0xffa000],
+      [at(boxG(.05, .05, .04), -.13, .72, -.84), 0xffa000]
     ])
   };
 }
@@ -794,14 +832,34 @@ function traffic4WGeo(partsFn, L, W, wr, wbOff){
   const rims = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => ({
     g: at(rotG(cylG(wr * .60, wr * .60, .25, 10), 0, 0, Math.PI / 2), sx * (hw - .10), wr, sz * (h - wbOff)), c: CHROME
   }));
+  const isTall = wr > .35 || L < 3.75;
+  const extras = [
+    { g: at(boxG(W * .48, .035, .04), 0, isTall ? .66 : .58, h + .03), c: CHROME },
+    { g: at(rotG(cylG(.05, .05, .03, 10), Math.PI / 2, 0, 0), 0, isTall ? .74 : .64, h + .03), c: CHROME },
+    { g: at(boxG(W * .56, .035, .03), 0, isTall ? .88 : .78, -h - .01), c: CHROME },
+    { g: at(rotG(cylG(.05, .05, .03, 10), Math.PI / 2, 0, 0), 0, isTall ? .94 : .84, -h - .01), c: CHROME },
+    { g: at(rotG(cylG(.04, .04, .14, 8), Math.PI / 2, 0, 0), hw * .54, .30, -h - .03), c: CHROME },
+    { g: at(rotG(cylG(.04, .04, .14, 8), Math.PI / 2, 0, 0), -hw * .54, .30, -h - .03), c: CHROME },
+    { g: at(boxG(.46, .11, .03), 0, isTall ? .48 : .40, h + .05), c: 0xf0f2f5 }, // front MP09 plate
+    { g: at(boxG(.46, .11, .03), 0, isTall ? .56 : .50, -h - .02), c: 0xf0f2f5 }, // rear MP09 plate
+    { g: at(boxG(.04, .09, .18), 0, isTall ? 1.66 : 1.50, -h + .58), c: 0x181a1e }, // shark-fin antenna
+    ...[-1, 1].map(sx => ({ g: at(boxG(.025, .03, L * .36), sx * (hw * .92), isTall ? 1.06 : .98, -.06), c: CHROME }))
+  ];
+  const extraLights = [
+    [at(boxG(.12, .05, .05), hw * .58, isTall ? .86 : .78, -h - .01), 0xf8fcff],
+    [at(boxG(.12, .05, .05), -hw * .58, isTall ? .86 : .78, -h - .01), 0xf8fcff],
+    [at(boxG(.10, .05, .05), hw * .76, isTall ? .86 : .78, -h - .01), 0xff9800],
+    [at(boxG(.10, .05, .05), -hw * .76, isTall ? .86 : .78, -h - .01), 0xff9800]
+  ];
   return {
     body: mergeParts([
       ...p.paint.map(g => ({ g, c: 0xffffff })),
       ...p.glass.map(g => ({ g, c: 0x1a222b })),
       ...p.dark.map(g => ({ g, c: 0x22252a })),
-      ...rims
+      ...rims,
+      ...extras
     ]),
-    lights: mergeLights(p.lights)
+    lights: mergeLights([...p.lights, ...extraLights])
   };
 }
 
@@ -822,13 +880,16 @@ function splendorGeo(){
   parts.push({ g: at(boxG(.20, .24, .34), 0, .44, .08), c: 0x70767e });
   parts.push({ g: tubeG([[.11, .42, .18], [.16, .30, .14], [.17, .32, -.74]], .036, 10, 6), c: K });
   parts.push({ g: at(rotG(cylG(.042, .042, .42, 8), Math.PI / 2, 0, 0), .18, .32, -.42), c: C });
-  // Flat long commuter bench seat + chrome rear carrier/grab-rail
+  // Flat long commuter bench seat + chrome rear carrier/grab-rail + rear MP09 plate
   parts.push({ g: at(boxG(.28, .12, .80), 0, .76, -.44), c: K });
   parts.push({ g: tubeG([[-.14, .78, -.78], [-.14, .82, -.96], [.14, .82, -.96], [.14, .78, -.78]], .018, 8, 6), c: C });
-  // Telescopic forks, twin rear shocks, upright commuter bars, slim commuter wheels
+  parts.push({ g: at(boxG(.15, .09, .02), 0, .60, -.92), c: 0xf2f4f7 });
+  // Telescopic forks, twin rear shocks, upright commuter bars + mirrors, slim commuter wheels + brake drum
   for (const sx of [-1, 1]){
     parts.push({ g: tubeG([[sx * .09, .29, .72], [sx * .08, .94, .54]], .022, 6, 6), c: C });
     parts.push({ g: tubeG([[sx * .10, .30, -.68], [sx * .11, .68, -.42]], .020, 6, 6), c: C });
+    parts.push({ g: tubeG([[sx * .20, 1.05, .54], [sx * .25, 1.20, .52]], .009, 4, 5), c: K });
+    parts.push({ g: at(boxG(.09, .055, .02), sx * .26, 1.21, .52), c: K });
   }
   parts.push({ g: tubeG([[-.34, 1.04, .50], [-.14, 1.05, .56], [.14, 1.05, .56], [.34, 1.04, .50]], .020, 8, 6), c: C });
   for (const z of [.72, -.70]){
@@ -847,7 +908,9 @@ function splendorGeo(){
     body: mergeParts(parts),
     lights: mergeLights([
       [at(boxG(.19, .12, .05), 0, .98, .75), 0xfff4cc],
-      [at(boxG(.12, .08, .05), 0, .74, -.90), 0xff1a1a]
+      [at(boxG(.12, .08, .05), 0, .74, -.90), 0xff1a1a],
+      [at(boxG(.05, .04, .04), .12, .74, -.90), 0xffa000],
+      [at(boxG(.05, .04, .04), -.12, .74, -.90), 0xffa000]
     ])
   };
 }
@@ -868,15 +931,21 @@ function pulsarGeo(){
     { z: .76, pts: [[0, .86], [.09, .90], [.06, 1.02], [0, 1.04]] }
   ]), c: P });
   parts.push({ g: at(rotG(boxG(.18, .18, .04), -.52, 0, 0), 0, 1.12, .62), c: 0x101820 });
-  // Exposed black perimeter frame + matte black engine + sporty upswept exhaust
+  // Exposed black perimeter frame + matte black engine + sporty upswept exhaust + rear plate
   parts.push({ g: at(boxG(.24, .32, .42), 0, .50, .06), c: 0x2b2f36 });
   parts.push({ g: tubeG([[.12, .44, .18], [.19, .32, .05], [.20, .44, -.76]], .046, 10, 6), c: K });
+  parts.push({ g: at(boxG(.15, .09, .02), 0, .68, -.92), c: 0xf2f4f7 });
   // Split stepped sporty seat + sharp tail cowl
   parts.push({ g: at(boxG(.28, .10, .38), 0, .74, -.26), c: K });
   parts.push({ g: at(rotG(boxG(.24, .10, .36), .18, 0, 0), 0, .86, -.62), c: K });
   parts.push({ g: at(rotG(boxG(.24, .12, .42), .22, 0, 0), 0, .82, -.68), c: P });
-  for (const sx of [-1, 1]) parts.push({ g: tubeG([[sx * .10, .30, .76], [sx * .09, .96, .52]], .026, 6, 6), c: K });
+  for (const sx of [-1, 1]){
+    parts.push({ g: tubeG([[sx * .10, .30, .76], [sx * .09, .96, .52]], .026, 6, 6), c: K });
+    parts.push({ g: tubeG([[sx * .22, 1.01, .50], [sx * .28, 1.16, .48]], .009, 4, 5), c: K });
+    parts.push({ g: at(boxG(.10, .05, .02), sx * .29, 1.17, .48), c: K });
+  }
   parts.push({ g: tubeG([[-.36, 1.00, .46], [-.14, 1.02, .54], [.14, 1.02, .54], [.36, 1.00, .46]], .022, 8, 6), c: K });
+  parts.push({ g: at(rotG(cylG(.20, .20, .02, 10), 0, 0, Math.PI / 2), -.08, .30, .76), c: 0x9aa4ae }); // front brake disc
   for (const z of [.76, -.74]){
     parts.push({ g: at(wheelG(.30, .14), 0, .30, z), c: TYRE });
     parts.push({ g: at(rotG(cylG(.18, .18, .15, 10), 0, 0, Math.PI / 2), 0, .30, z), c: 0x37474f });
@@ -893,7 +962,9 @@ function pulsarGeo(){
     body: mergeParts(parts),
     lights: mergeLights([
       [at(boxG(.18, .12, .05), 0, .94, .78), 0xeef8ff],
-      [at(boxG(.14, .08, .05), 0, .86, -.88), 0xff1a1a]
+      [at(boxG(.14, .08, .05), 0, .86, -.88), 0xff1a1a],
+      [at(boxG(.05, .04, .04), .12, .84, -.88), 0xffa000],
+      [at(boxG(.05, .04, .04), -.12, .84, -.88), 0xffa000]
     ])
   };
 }
@@ -917,6 +988,12 @@ function evScooterGeo(){
   parts.push({ g: at(boxG(.40, .12, .76), 0, .77, -.32), c: 0x2c2e33 });
   parts.push({ g: at(boxG(.46, .10, .16), 0, 1.08, .58), c: P });
   parts.push({ g: tubeG([[-.36, 1.06, .52], [-.18, 1.06, .58], [.18, 1.06, .58], [.36, 1.06, .52]], .022, 8, 6), c: K });
+  for (const sx of [-1, 1]){
+    parts.push({ g: tubeG([[sx * .22, 1.08, .55], [sx * .27, 1.22, .56]], .009, 4, 5), c: K });
+    parts.push({ g: at(boxG(.09, .055, .02), sx * .28, 1.23, .56), c: K });
+  }
+  parts.push({ g: at(boxG(.15, .09, .02), 0, .50, -.88), c: 0x2e7d32 }); // authentic green Indian EV number plate!
+  parts.push({ g: at(rotG(cylG(.16, .16, .02, 10), 0, 0, Math.PI / 2), -.07, .24, .68), c: 0x9aa4ae });
   for (const z of [.68, -.62]){
     parts.push({ g: at(wheelG(.24, .12), 0, .24, z), c: TYRE });
     parts.push({ g: at(rotG(cylG(.15, .15, .14, 10), 0, 0, Math.PI / 2), 0, .24, z), c: C });
@@ -934,7 +1011,9 @@ function evScooterGeo(){
     lights: mergeLights([
       // Signature EV horizontal LED DRL lightbar across the front apron!
       [at(boxG(.34, .06, .05), 0, .86, .77), 0xdff8ff],
-      [at(boxG(.28, .06, .05), 0, .68, -.88), 0xff1a1a]
+      [at(boxG(.28, .06, .05), 0, .68, -.88), 0xff1a1a],
+      [at(boxG(.05, .04, .04), .18, .68, -.87), 0xffa000],
+      [at(boxG(.05, .04, .04), -.18, .68, -.87), 0xffa000]
     ])
   };
 }

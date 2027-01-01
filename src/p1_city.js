@@ -1276,11 +1276,20 @@ function buildInstancedProps(){
   const sMast = new THREE.CylinderGeometry(.11, .15, 6.4, 8); sMast.translate(0, 3.2, 0);
   const sArm = new THREE.CylinderGeometry(.08, .10, 4.2, 8); sArm.rotateZ(Math.PI / 2); sArm.translate(2.0, 6.2, 0);
   const sBox = boxG(.44, 1.32, .38); sBox.translate(3.6, 5.75, 0);
-  const sGeo = mergeParts([{ g: sMast, c: 0x2e3338 }, { g: sArm, c: 0x2e3338 }, { g: sBox, c: 0x181a1d }]);
+  const sGeo = mergeParts([
+    { g: sMast, c: 0x2e3338 }, { g: sArm, c: 0x2e3338 }, { g: sBox, c: 0x181a1d },
+    // Sun visors over the 3 lenses on both faces
+    ...[6.24, 5.85, 5.46].flatMap(ly => [
+      { g: boxG(.34, .04, .18).translate(3.6, ly, .24), c: 0x121417 },
+      { g: boxG(.34, .04, .18).translate(3.6, ly, -.24), c: 0x121417 }
+    ])
+  ]);
   const sLightGeo = mergeParts([
-    { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 6.14, .19), c: 0xff2222 },
-    { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 5.75, .19), c: 0xffab00 },
-    { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 5.36, .19), c: 0x00e676 }
+    ...[+.19, -.19].flatMap(lz => [
+      { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 6.14, lz), c: 0xff2222 },
+      { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 5.75, lz), c: 0xffab00 },
+      { g: new THREE.SphereGeometry(.12, 8, 6).translate(3.6, 5.36, lz), c: 0x00e676 }
+    ])
   ]);
   const sigMesh = new THREE.InstancedMesh(sGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .48, metalness: .65 }), sigNodes.length);
   const sigLights = new THREE.InstancedMesh(sLightGeo, new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), sigNodes.length);
