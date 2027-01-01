@@ -146,6 +146,10 @@ function switchIntoCar(car, spec, hp){
 function toggleVehicle(){
   if (G.mission && G.mission.id === 'race'){ toast('Race ke beech mein mat utro bhiya! 🏁'); return; }
   if (!G.onFoot){
+    if (G.mission && G.mission.id === 'auto'){
+      const earned = G.mission.earned || 0;
+      endMission(earned > 0, '🛺 AUTO SHIFT KHATAM', earned > 0 ? `Badiya kamai bhiya! Total: ₹${earned}` : 'Phir kabhi sawari uthana bhiya!');
+    }
     // Exit current car
     P.vx *= .15; P.vz *= .15; P.vf = P.vl = P.speed = 0; P.isPlayer = false;
     if (!PARKED.some(v => v.car === P)) PARKED.push({ car: P, spec: P_SPEC, hp: G.hp });
@@ -387,10 +391,37 @@ const DESTS = [
   ['Airport Road / Super Corridor', -295, -245],
 ];
 const MISSIONS = [
-  { id: 'poha', name: 'Poha Delivery', emoji: '🍛', x: 112, z: -52, color: 0xffa000, desc: '56 Dukan se garam poha pahuchao!' },
+  { id: 'poha', name: 'Zomata / Swiggy', emoji: '🛵', x: 112, z: -52, color: 0xff5252, desc: 'Zomata / Swiggy order deliver karo! (2W pe +₹100 bonus)' },
   { id: 'race', name: 'Pappu se Race', emoji: '🏁', x: -105, z: -20, color: 0x40c4ff, desc: '2 lap Indore circuit — Pappu ko harao!' },
   { id: 'cops', name: 'Challan se Bhaago', emoji: '🚨', x: 248, z: -262, color: 0xff1744, desc: 'Vijay Nagar police se bach ke dikhao!' },
 ];
+const FOOD_ITEMS = ['Poha-Jalebi 🍛', 'Garadu Chaat 🌶️', 'Bhutte ka Kees 🌽', 'Indori Kachori 🥟', 'Sabudana Khichdi 🥣', 'Dal Bafla Thali 🍽️', 'Shikanji & Rabdi 🥛'];
+const AUTO_PAX = (() => {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 });
+  const body = new THREE.Mesh(mergeParts([
+    { g: at(boxG(.42, .48, .24), 0, .24, 0), c: 0x00897b },
+    { g: at(new THREE.SphereGeometry(.14, 8, 6), 0, .62, 0), c: 0xb07546 },
+    { g: at(new THREE.SphereGeometry(.15, 8, 5, 0, Math.PI * 2, 0, Math.PI * .55), 0, .64, -.01), c: 0x1a1410 },
+  ]), m);
+  g.add(body); g.position.set(0, .96, -.66); g.visible = false;
+  return g;
+})();
+function setAutoPax(on){
+  if (AUTO_PAX.parent) AUTO_PAX.parent.remove(AUTO_PAX);
+  AUTO_PAX.visible = !!on;
+  if (on && PM && PM.body) PM.body.add(AUTO_PAX);
+}
+function pickAutoPickup(){
+  let best = null;
+  for (let k = 0; k < 35; k++){
+    const n = NODES[Math.floor(Math.random() * NODES.length)];
+    const d = Math.hypot(n[0] - P.x, n[1] - P.z);
+    if (d > 55 && d < 210){ best = [n[2], n[0], n[1]]; break; }
+  }
+  if (!best){ const d = pick(DESTS); best = [d[0], d[1], d[2]]; }
+  return best;
+}
 function markerMesh(color, r, h){
   const g = new THREE.CylinderGeometry(r, r, h, 28, 1, true); g.translate(0, h / 2, 0);
   const t = tex(cnv(4, 64, (c) => { const gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = gr; c.fillRect(0, 0, 4, 64); }), false);
@@ -412,15 +443,35 @@ function missionProximity(){
   if (G.mission || G.markerCd > 0) return;
   for (const m of MISSIONS){ const d = Math.hypot(P.x - m.x, P.z - m.z); if (d < 7) nearMission = m; }
 }
-function tryStartMission(){ if (!nearMission) return; if (P.speed > 9){ toast('Pehle gaadi roko bhiya! 🛑'); return; } startMission(nearMission.id); }
+function tryStartMission(){
+  if (G.mission || G.onFoot) return;
+  if (nearMission){
+    if (P.speed > 9){ toast('Pehle gaadi roko bhiya! 🛑'); return; }
+    startMission(nearMission.id); return;
+  }
+  // Instant Auto Sawari when driving an Auto Rickshaw!
+  if (P_SPEC.kind === 'auto'){ startMission('auto'); return; }
+  // Instant Zomata / Swiggy order ping when riding a 2-wheeler!
+  if (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter'){ startMission('poha'); return; }
+}
 function startMission(id){
-  const m = MISSIONS.find(q => q.id === id); if (!m) return;
+  if (id !== 'auto' && !MISSIONS.find(q => q.id === id)) return;
   if (id === 'race' || id === 'cops'){ clearWanted(); if (G.wrecked) repairCar(true); }
   MISSIONS.forEach(q => q.obj.visible = false);
-  if (id === 'poha'){
-    let dsel, dist = 0; for (let k = 0; k < 30; k++){ const d = pick(DESTS); const dd = Math.hypot(d[1] - P.x, d[2] - P.z); if (dd > 240){ dsel = d; dist = dd; break; } } if (!dsel){ dsel = DESTS[2]; dist = 320; }
-    G.mission = { id, dest: dsel, time: Math.round(dist / 13 + 24), quality: 100, t: 0 };
-    setDest(dsel[1], dsel[2], '🍛'); banner('🍛 POHA DELIVERY', 'Garam poha-jalebi pahuchao: ' + dsel[0], 3.5); sfx.beep(true);
+  if (id === 'auto'){
+    const pu = pickAutoPickup();
+    G.mission = { id: 'auto', stage: 'pickup', pickup: pu, dest: null, fare: 0, time: 45, t: 0, streak: 0, earned: 0 };
+    setAutoPax(false);
+    setDest(pu[1], pu[2], '🙋');
+    banner('🛺 AUTO SAWARI', `Sawari bula rahi hai: ${pu[0]}! Paas jaake roko`, 3.2); sfx.beep(true);
+  } else if (id === 'poha'){
+    const app = Math.random() < .5 ? 'ZOMATA' : 'SWIGGY';
+    const item = pick(FOOD_ITEMS);
+    const is2W = P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter';
+    let dsel, dist = 0; for (let k = 0; k < 30; k++){ const d = pick(DESTS); const dd = Math.hypot(d[1] - P.x, d[2] - P.z); if (dd > 220){ dsel = d; dist = dd; break; } } if (!dsel){ dsel = DESTS[2]; dist = 320; }
+    G.mission = { id, app, item, is2W, dest: dsel, time: Math.round(dist / 13 + 26), quality: 100, t: 0 };
+    setDest(dsel[1], dsel[2], '🛵');
+    banner(`🛵 ${app} DELIVERY`, `${item} pahuchao: ${dsel[0]}${is2W ? ' (2W +₹100 bonus!)' : ''}`, 3.6); sfx.beep(true);
   } else if (id === 'race'){
     const loopIds = [11, 13, 15, 16, 4, 18, 19, 20, 22, 24, 30, 10, 8];
     const loop = loopIds.map(i => [NODES[i][0], NODES[i][1]]);
@@ -440,6 +491,7 @@ function startMission(id){
 function endMission(ok, title, sub, reward){
   const m = G.mission; if (!m) return;
   if (m.id === 'race'){ RIVAL.m.root.visible = false; }
+  if (m.id === 'auto'){ setAutoPax(false); }
   if (m.id === 'cops'){ COPS.forEach(c => { c.active = false; c.m.root.visible = false; }); setTxt('stars', ''); }
   clearDest(); G.mission = null; G.gps = null; G.freeze = 0; MISSIONS.forEach(q => q.obj.visible = true); G.markerCd = 4;
   banner(title, sub, 4.5); if (ok){ sfx.pass(); if (reward) addMoney(reward); save.done[m.id] = (save.done[m.id] || 0) + 1; } else sfx.fail();
@@ -457,11 +509,42 @@ function cornerPt(cps, i, start){
 function updateMission(dt){
   const m = G.mission; if (!m) return;
   m.t += dt;
-  if (m.id === 'poha'){
+  if (m.id === 'auto'){
     const left = m.time - m.t;
-    setHTML('obj', `🍛 Poha pahuchao: <b>${m.dest[0]}</b><br>⏱ ${fmtT(left)} &nbsp; Garmi: <b>${Math.round(m.quality)}%</b>`);
-    if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 9){ const rw = Math.round(300 + left * 5 + m.quality * 2); endMission(true, 'MISSION PASSED', `Poha garam pahucha! Uncle khush 😋  +₹${rw}`, rw); }
-    else if (left <= 0) endMission(false, 'MISSION FAILED', 'Poha thanda ho gaya bhiya... Uncle naraz 😤');
+    if (m.stage === 'pickup'){
+      setHTML('obj', `🛺 Sawari uthao: <b>${m.pickup[0]}</b> &nbsp;•&nbsp; ⏱ ${fmtT(left)}${m.streak ? ` &nbsp;•&nbsp; 🔥 Streak ${m.streak}` : ''}`);
+      if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 11 && P.speed < 9){
+        let dsel, dist = 0;
+        for (let k = 0; k < 30; k++){ const d = pick(DESTS); const dd = Math.hypot(d[1] - P.x, d[2] - P.z); if (dd > 170){ dsel = d; dist = dd; break; } }
+        if (!dsel){ dsel = DESTS[2]; dist = 260; }
+        m.stage = 'drop'; m.dest = dsel; m.fare = Math.round(70 + dist * .35); m.time = Math.round(dist / 10 + 30); m.t = 0;
+        setAutoPax(true); setDest(dsel[1], dsel[2], '📍'); sfx.coin();
+        toast(`🙋 "Chalo bhiya, ${dsel[0]} chhod do!" (Kiraya ₹${m.fare})`, 3.2);
+      } else if (left <= 0) endMission(m.earned > 0, '🛺 SAWARI CHALI GAYI', m.earned > 0 ? `Total auto kamai: ₹${m.earned}` : 'Dusra auto le liya bhiya!');
+    } else {
+      setHTML('obj', `🛺 Drop: <b>${m.dest[0]}</b> &nbsp;•&nbsp; ⏱ ${fmtT(left)} &nbsp;•&nbsp; Kiraya: <b>₹${m.fare}</b>`);
+      if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 11 && P.speed < 11){
+        const tip = Math.round(Math.max(0, left * 2) + m.streak * 25);
+        const pay = m.fare + tip;
+        m.streak++; m.earned += pay;
+        addMoney(pay, `🛺 Sawari utar gayi! +₹${pay}${tip ? ` (Tip +₹${tip})` : ''}`);
+        setAutoPax(false); sfx.pass();
+        // Queue next passenger for continuous Auto Sawari streak!
+        const pu = pickAutoPickup();
+        m.stage = 'pickup'; m.pickup = pu; m.dest = null; m.time = 45; m.t = 0;
+        setDest(pu[1], pu[2], '🙋');
+        setTimeout(() => { if (G.mission && G.mission.id === 'auto') toast(`🙋 Agli sawari: ${pu[0]}!`, 2.5); }, 1600);
+      } else if (left <= 0) endMission(m.earned > 0, '🛺 LATE HO GAYE!', m.earned > 0 ? `Total auto kamai: ₹${m.earned}` : 'Sawari naraz hoke utar gayi 😤');
+      else if (left < 10 && Math.floor(left) !== Math.floor(left + dt)) sfx.beep(false);
+    }
+  } else if (m.id === 'poha'){
+    const left = m.time - m.t;
+    setHTML('obj', `🛵 <b>${m.app}</b>: ${m.item} → <b>${m.dest[0]}</b><br>⏱ ${fmtT(left)} &nbsp; Garmi: <b>${Math.round(m.quality)}%</b>`);
+    if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 10){
+      const b2w = (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter') ? 100 : 0;
+      const rw = Math.round(280 + left * 5 + m.quality * 2 + b2w);
+      endMission(true, `🛵 ${m.app} DELIVERED!`, `${m.item} garam pahucha! 5★ Rating${b2w ? ' +₹100 2W Bonus' : ''}  +₹${rw}`, rw);
+    } else if (left <= 0) endMission(false, `${m.app} CANCELLED`, 'Order late ho gaya bhiya... 1★ Rating 😤');
     else if (left < 10 && Math.floor(left) !== Math.floor(left + dt)) sfx.beep(false);
   } else if (m.id === 'race'){
     if (G.freeze > 0){ const c = Math.ceil(G.freeze); if (c !== m.lastC){ m.lastC = c; big(c <= 3 ? String(c) : ''); sfx.beep(false); } m.t = 0; if (G.freeze - dt <= 0){ big('CHALO! 🏁', 1); sfx.beep(true); } return; }
@@ -744,6 +827,12 @@ function updateHUD(dt){
   } else if (nearMission && !G.mission && !G.onFoot){
     setHTML('prompt', `${nearMission.emoji} <b>${nearMission.name}</b> — ${nearMission.desc}<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao shuru karne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
+  } else if (!G.mission && !G.onFoot && P_SPEC.kind === 'auto'){
+    setHTML('prompt', `🛺 <b>Auto Sawari</b> — Sawari uthao aur kiraya kamao!<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao sawari lene ke liye'}`);
+    pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
+  } else if (!G.mission && !G.onFoot && (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter')){
+    setHTML('prompt', `🛵 <b>Zomata / Swiggy Order</b> — Food deliver karo (+₹100 2W bonus!)<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao order accept karne ke liye'}`);
+    pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
   } else { pr.classList.add('hidden'); $('actBtn').classList.remove('hot'); }
   if (G.mission) $('obj').classList.remove('hidden');
   else if (G.wanted > 0){ setHTML('obj', `🚨 Police peeche padi hai! ${G.bust > .05 ? `Pakde ja rahe: <b>${Math.round(G.bust * 100)}%</b>` : (G.evade > 1 ? `Bhaag nikle: <b>${Math.ceil(10 - G.evade)}s</b>` : 'Bhaago ya <b>B</b> se bribe do!')}`); $('obj').classList.remove('hidden'); }
@@ -886,7 +975,7 @@ function init(){
   FOOT.model = buildPlayerChar();
   // Starter car buttons in Options
   const cbox = $('carBtns');
-  [['sedan', '🚗 Sedan'], ['sports', '🏎️ Turbo GT'], ['suv', '🚙 Thar SUV'], ['bike', '🏍️ Bullet'], ['scooter', '🛵 Activa']].forEach(([k, label]) => {
+  [['sedan', '🚗 Sedan'], ['sports', '🏎️ Turbo GT'], ['suv', '🚙 Thar SUV'], ['bike', '🏍️ Bullet'], ['scooter', '🛵 Activa'], ['auto', '🛺 Auto']].forEach(([k, label]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn'; b.dataset.ck = k; b.textContent = label;
     b.onclick = () => setStarterCar(k); cbox.appendChild(b);
   });
@@ -897,7 +986,8 @@ function init(){
     ['bike', 0xd32f2f, -62, -24, -Math.PI / 2, 'MP09 BIKE'],
     ['scooter', 0xf5f5f5, -78, -24, -Math.PI / 2, 'MP09 ACTIVA'],
     ['auto', 0xffffff, -88, -24, -Math.PI / 2, 'MP09 AUTO'],
-    ['sedan', 0xf2b705, 100, -45, .6, 'MP09 BOSS'],
+    ['scooter', 0xe53935, 105, -48, .6, 'ZOMATA 2W'],
+    ['bike', 0xff6d00, 118, -56, .6, 'SWIGGY 2W'],
     ['suv', 0x1565c0, 242, -255, -2.3, 'MP09 THAR'],
     ['bus', 0xffffff, 190, -190, .66, 'INDORE IBUS'],
   ].forEach(([kind, col, x, z, th, plate]) => {
