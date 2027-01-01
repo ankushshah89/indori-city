@@ -168,6 +168,7 @@ function buildPeds(){
     PEDS.push({ ei: 0, sd: 1, u: 0, dir: 1, sp: rr(1.1, 1.7, Math.random), dodge: 0, hop: 0, x: 0, z: 0, y: .15, th: 0, ok: false, ph: Math.random() * 6, hit: 0, phase: 'walk', sev: 0, wrapT: 0, hp: 100, actT: 0, atkCd: 0, atkT: 0, vx: 0, vy: 0, vz: 0, wp: 0, wy: 0, wr: 0, pitch: 0, roll: 0, j: null, sc: rr(.93, 1.07, Math.random) });
   }
 }
+const _pp = [0, 0, 0];
 function pedPos(p){
   const e = EDGES[p.ei], a = NODES[e[0]], b = NODES[e[1]];
   const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
@@ -175,7 +176,8 @@ function pedPos(p){
   let u = p.u;
   if (u < 0){ u = -u; p.u = u; p.dir = 1; } else if (u > span){ u = span - (u - span); p.u = Math.max(0, u); p.dir = -1; }
   const s = pad + clamp(u, 0, span), off = (RH + 2.1 + p.dodge) * p.sd;
-  return [a[0] + dx * s + dz * off, a[1] + dz * s - dx * off, Math.atan2(dx * p.dir, dz * p.dir)];
+  _pp[0] = a[0] + dx * s + dz * off; _pp[1] = a[1] + dz * s - dx * off; _pp[2] = Math.atan2(dx * p.dir, dz * p.dir);
+  return _pp;
 }
 // spring-damper joint integrator with anatomical limits
 function stepJoint(j, kA, kV, target, accel, kS, kD, mn, mx, dt){
@@ -190,6 +192,7 @@ const _pedRoot = new THREE.Object3D(), _pedPart = new THREE.Object3D(), _pedMat 
 function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
   pedMsgCd -= dt;
   const cfx = car.th !== undefined ? Math.sin(car.th) : 0, cfz = car.th !== undefined ? Math.cos(car.th) : 1, crx = -cfz, crz = cfx;
+  const halfL = (car.off ?? 1.25) + (car.r ?? 1.0) + .12, halfW = (car.r ?? 1.0) + .18, maxHitD2 = (halfL + 1.4) ** 2;
   for (let i = 0; i < PED_N; i++){
     const p = PEDS[i];
     if (!p.ok || Math.abs(p.x - car.x) > 200 || Math.abs(p.z - car.z) > 200){
@@ -203,7 +206,7 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 30;
       p.ei = ei; p.sd = Math.random() < .5 ? -1 : 1; p.u = Math.random() * Math.max(10, L - 24); p.dir = Math.random() < .5 ? -1 : 1; p.ok = true;
       p.hit = 0; p.phase = 'walk'; p.hp = 100; p.actT = 0; p.atkCd = 0; p.atkT = 0; p.pitch = 0; p.roll = 0; p.wp = p.wy = p.wr = 0; p.dodge = 0; p.hop = 0; p.j = null;
-      const [sx, sz, sth] = pedPos(p); p.x = sx; p.z = sz; p.th = sth; p.y = groundAt(sx, sz);
+      const sp = pedPos(p); p.x = sp[0]; p.z = sp[1]; p.th = sp[2]; p.y = groundAt(sp[0], sp[1]);
     }
     let lL = 0, lR = 0, aL = 0, aR = 0, aLs = 0, aRs = 0, hRx = 0, rootY = p.y + .84 * p.sc;
     if (p.hit > 0){
@@ -236,7 +239,6 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
         rootY = p.y;
       } else if (p.phase === 'air'){
         // Phase 3: real Earth gravity (9.81 m/s^2), inelastic ground impact (e=0.18), Coulomb asphalt friction (mu=0.62)
-        const prevVy = p.vy;
         p.vy -= 9.81 * dt;
         const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt;
         if (pointBlocked(nx, nz)){ p.vx *= -.25; p.vz *= -.25; p.wp *= .4; p.wy *= .4; }
@@ -244,7 +246,7 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
         p.y += p.vy * dt;
         p.pitch += p.wp * dt; p.th += p.wy * dt; p.roll += p.wr * dt;
         let groundHit = 0;
-        const gNow = groundAt(p.x, p.z), restY = gNow + .18;
+        const gNow = groundAt(p.x, p.z), restY = gNow + .28;
         if (p.y <= restY){
           p.y = restY;
           if (p.vy < -1.8){
@@ -289,7 +291,7 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
         aL = stepJoint(j, 'aL', 'aLv', p.sev < 2 ? .95 + wr * .1 : -.35, 0, 10, 6, -2.0, 1.8, dt);
         aR = stepJoint(j, 'aR', 'aRv', p.sev < 2 ? .85 - wr * .1 : .45, 0, 10, 6, -2.0, 1.8, dt);
         aLs = p.sev < 2 ? -.18 : -.75; aRs = p.sev < 2 ? .18 : .65;
-        rootY = gy + .18;
+        rootY = gy + .28;
         if (p.hit <= 1.6){ p.phase = 'getup'; }
       } else {
         // Phase 5: pushing up off the ground smoothly
@@ -297,7 +299,7 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
         p.pitch = lerp(p.pitch, 0, Math.min(1, dt * 4.5));
         p.roll = lerp(p.roll, 0, Math.min(1, dt * 5));
         lL = lerp(j.lL, 0, k); lR = lerp(j.lR, 0, k); aL = lerp(j.aL, 0, k); aR = lerp(j.aR, 0, k); hRx = lerp(j.h, 0, k);
-        rootY = lerp(gy + .18, gy + .84 * p.sc, smooth(0, 1, k));
+        rootY = lerp(gy + .28, gy + .84 * p.sc, smooth(0, 1, k));
         if (p.hit <= 0){ p.phase = 'walk'; p.pitch = 0; p.roll = 0; p.dodge = 0; p.j = null; }
       }
     } else if (p.phase === 'flee'){
@@ -332,23 +334,23 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
         rootY = p.y + .84 * p.sc;
       }
     } else {
-      let [x, z, th] = pedPos(p);
+      let sp = pedPos(p), x = sp[0], z = sp[1], th = sp[2];
       const dx = x - car.x, dz = z - car.z, dd = dx * dx + dz * dz;
-      // Oriented Bounding Box (OBB) check against actual car hull (4.4m x 1.82m)
+      // Oriented Bounding Box (OBB) check matched to actual vehicle dimensions (2W vs sedan vs iBus)
       let struck = false;
-      if (onHit && dd < 7.5 && playerSpeed > 2.2){
+      if (onHit && dd < maxHitD2 && playerSpeed > 2.2){
         const along = dx * cfx + dz * cfz, across = dx * crx + dz * crz;
-        if (Math.abs(along) < 2.38 && Math.abs(across) < 1.15){
+        if (Math.abs(along) < halfL && Math.abs(across) < halfW){
           struck = true;
           const vImp = playerSpeed;
           // biomechanical severity: 0=low (<25km/h), 1=med (25-54km/h), 2=high (>54km/h)
           p.sev = vImp > 15 ? 2 : vImp > 7 ? 1 : 0;
           p.x = x; p.z = z; p.y = groundAt(x, z) + .84 * p.sc;
-          // conservation of momentum: small deceleration on 1400kg car hitting 70kg pedestrian
-          if (car.vx !== undefined){ const keep = clamp(1 - .045 * (1 + p.sev * .25), .88, .98); car.vx *= keep; car.vz *= keep; }
-          // impact torque from bumper (y=0.44m) below COM (y=0.96m): lever arm r=0.52m, I=16.5
-          const frontHit = along > .9 && vImp > 5.5 && Math.abs(across) < .88;
-          const off = clamp(across / .95, -1, 1);
+          // conservation of momentum: small deceleration on car hitting 70kg pedestrian
+          if (car.vx !== undefined){ const keep = clamp(1 - .045 * (1 + p.sev * .25) / Math.max(.5, car.mass || 1.4), .88, .99); car.vx *= keep; car.vz *= keep; }
+          // impact torque from bumper below COM
+          const frontHit = along > halfL * .35 && vImp > 5.5 && Math.abs(across) < halfW * .82;
+          const off = clamp(across / Math.max(.5, halfW * .85), -1, 1);
           p.th = Math.atan2(-(car.vx || cfx), -(car.vz || cfz));
           p.wy = -off * vImp * .75 + (Math.random() - .5) * 1.4;
           p.wr = off * vImp * .48;
@@ -371,10 +373,10 @@ function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
         if (dd < 26 && playerSpeed > 2.5){
           p.dodge = Math.min(2.2, p.dodge + dt * 9); if (p.hop <= 0) p.hop = 1;
           if (pedMsgCd <= 0 && dd < 14){ pedMsgCd = 5.5; toast(pick(['Arre dekh ke chala bhiya! 😠', 'O bhiya, footpath pe gaadi?!', 'Kai kar rao ho bhiya!', 'Abhi police bula rai hoon!'])); sfx && sfx.yell && sfx.yell(); }
-          [x, z, th] = pedPos(p); p.x = x; p.z = z; p.th = th; p.y = groundAt(x, z);
+          sp = pedPos(p); p.x = sp[0]; p.z = sp[1]; p.th = sp[2]; p.y = groundAt(sp[0], sp[1]);
         } else {
           p.dodge = Math.max(0, p.dodge - dt * 1.2); p.u += p.dir * p.sp * dt;
-          [x, z, th] = pedPos(p); p.x = x; p.z = z; p.th = th; p.y = groundAt(x, z);
+          sp = pedPos(p); p.x = sp[0]; p.z = sp[1]; p.th = sp[2]; p.y = groundAt(sp[0], sp[1]);
         }
         p.hop = Math.max(0, p.hop - dt * 2.5);
         const swing = Math.sin(WORLD.t * 6.5 * p.sp + p.ph) * .58;
@@ -542,15 +544,16 @@ function stepCows(dt, car, playerSpeed, onCowHit){
       d.position.set(c.x, c.y, c.z); d.rotation.set(c.pitch, c.th, c.roll); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
       return;
     }
-    // Check OBB impact with player vehicle (450 kg cow vs 1400 kg car!)
+    // Check OBB impact with player vehicle matched to actual vehicle dimensions
     if (onCowHit && playerSpeed > 2.2){
       const dx = c.x - car.x, dz = c.z - car.z, dd = dx * dx + dz * dz;
-      if (dd < 9.5){
+      const cHalfL = (car.off ?? 1.25) + (car.r ?? 1.0) + .42, cHalfW = (car.r ?? 1.0) + .48;
+      if (dd < (cHalfL + 1.6) ** 2){
         const along = dx * cfx + dz * cfz, across = dx * crx + dz * crz;
-        if (Math.abs(along) < 2.65 && Math.abs(across) < 1.45){
+        if (Math.abs(along) < cHalfL && Math.abs(across) < cHalfW){
           const vImp = playerSpeed;
-          // heavy 450kg momentum transfer slows the car significantly!
-          if (car.vx !== undefined){ const keep = clamp(1 - .26, .62, .82); car.vx *= keep; car.vz *= keep; }
+          // heavy 450kg momentum transfer scaled by vehicle mass!
+          if (car.vx !== undefined){ const keep = clamp(1 - .32 / Math.max(.6, car.mass || 1.4), .55, .90); car.vx *= keep; car.vz *= keep; }
           c.hit = 14; c.phase = 'air'; c.y = groundAt(c.x, c.z) + .45;
           const dist = Math.sqrt(dd) || 1, nx = dx / dist, nz = dz / dist;
           c.vx = (car.vx || 0) * .72 + nx * clamp(vImp * .4, 2.5, 8);
@@ -565,12 +568,12 @@ function stepCows(dt, car, playerSpeed, onCowHit){
         }
       }
     }
-    // Active wandering across Indore roads
+    // Active wandering across Indore roads (avoid buildings and Kanh River)
     c.t -= dt;
     if (c.t <= 0){ c.t = rr(3, 8, Math.random); c.walk = Math.random() < .82 ? rr(1.0, 1.9, Math.random) : 0; c.th += rr(-1.2, 1.2, Math.random); }
     if (c.walk){
       const nx = c.x + Math.sin(c.th) * c.walk * dt, nz = c.z + Math.cos(c.th) * c.walk * dt;
-      if (!pointBlocked(nx, nz) && Math.abs(nx) < 390 && Math.abs(nz) < 390){ c.x = nx; c.z = nz; }
+      if (!pointBlocked(nx, nz) && !(typeof inWater === 'function' && inWater(nx, nz)) && Math.abs(nx) < 390 && Math.abs(nz) < 390){ c.x = nx; c.z = nz; }
       else { c.th += 1.8 + Math.random(); }
     }
     c.y = groundAt(c.x, c.z);
@@ -578,6 +581,23 @@ function stepCows(dt, car, playerSpeed, onCowHit){
     d.position.set(c.x, c.y + Math.abs(sway) * .04, c.z); d.rotation.set(sway * .03, c.th, sway * .05); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
   });
   cowMesh.instanceMatrix.needsUpdate = true;
+}
+function hornScatter(x, z){
+  let cowMoved = false;
+  for (const c of COWS){
+    if (c.hit > 0) continue;
+    const dx = c.x - x, dz = c.z - z;
+    if (dx * dx + dz * dz < 360){
+      c.th = Math.atan2(dx, dz) + (Math.random() - .5) * .4;
+      c.walk = 3.2; c.t = 3.2; cowMoved = true;
+    }
+  }
+  for (const p of PEDS){
+    if (!p.ok || p.hit > 0) continue;
+    const dx = p.x - x, dz = p.z - z;
+    if (dx * dx + dz * dz < 196){ p.dodge = Math.min(2.4, p.dodge + 1.6); p.hop = 1; }
+  }
+  return cowMoved;
 }
 
 // ============================== PICKUPS ==============================

@@ -267,7 +267,8 @@ const boxG = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const CELL = 20, grid = new Map(), circles = [];
 function addBoxCol(x0, z0, x1, z1){ const b = { x0, z0, x1, z1 }; for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++){ const k = cx * 1000 + cz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(b); } return b; }
 function queryBoxes(x, z, r, out){ out.length = 0; const seen = queryBoxes.seen || (queryBoxes.seen = new Set()); seen.clear(); for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++){ const l = grid.get(cx * 1000 + cz); if (l) for (const b of l) if (!seen.has(b)){ seen.add(b); out.push(b); } } return out; }
-function pointBlocked(x, z){ const l = queryBoxes(x, z, 0.1, []); for (const b of l) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true; return false; }
+const _pb = [];
+function pointBlocked(x, z){ const l = queryBoxes(x, z, 0.1, _pb); for (let i = 0; i < l.length; i++){ const b = l[i]; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true; } return false; }
 
 // ============================== REAL INDORE ROAD GRAPH ==============================
 // World: [-400..400], North = -z, East = +x
@@ -380,8 +381,45 @@ function minRiverDist(x, z){
   }
   return Math.sqrt(m);
 }
-const inBlock = (x, z) => minRoadDist(x, z) > RH + .8;
-const groundAt = (x, z) => inBlock(x, z) ? 0.15 : 0;
+const GM_N = 400, GM_S = 2, GROUND_MASK = new Uint8Array(GM_N * GM_N);
+let GROUND_READY = false;
+function buildGroundMask(){
+  for (let iz = 0; iz < GM_N; iz++){
+    const z = -400 + (iz + .5) * GM_S;
+    for (let ix = 0; ix < GM_N; ix++){
+      const x = -400 + (ix + .5) * GM_S;
+      const rd = minRoadDist(x, z);
+      let v = rd <= RH + .8 ? 1 : 0;
+      if (!v && minRiverDist(x, z) < 9.2) v |= 2;
+      GROUND_MASK[iz * GM_N + ix] = v;
+    }
+  }
+  GROUND_READY = true;
+}
+function _gmAt(x, z){
+  const ix = clamp(((x + 400) / GM_S) | 0, 0, GM_N - 1), iz = clamp(((z + 400) / GM_S) | 0, 0, GM_N - 1);
+  return GROUND_MASK[iz * GM_N + ix];
+}
+const inBlock = (x, z) => GROUND_READY ? !(_gmAt(x, z) & 1) : (minRoadDist(x, z) > RH + .8);
+const groundAt = (x, z) => {
+  if (!GROUND_READY) return minRoadDist(x, z) > RH + .8 ? 0.15 : 0;
+  const v = _gmAt(x, z);
+  return (v & 2) ? -0.18 : (v & 1) ? 0 : 0.15;
+};
+const inWater = (x, z) => GROUND_READY ? !!(_gmAt(x, z) & 2) : (minRoadDist(x, z) > RH + .8 && minRiverDist(x, z) < 9.2);
+const PH_GRID = new Map();
+function buildPotholeGrid(){
+  PH_GRID.clear();
+  for (const p of POTHOLES){
+    const cx = Math.floor(p.x / CELL), cz = Math.floor(p.z / CELL);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++){
+      const k = (cx + dx) * 1000 + (cz + dz);
+      if (!PH_GRID.has(k)) PH_GRID.set(k, []);
+      PH_GRID.get(k).push(p);
+    }
+  }
+}
+function queryPotholes(x, z){ return PH_GRID.get(Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)); }
 function zoneName(x, z){
   if (Math.hypot(x + 105, z - 5) < 58) return 'RAJWADA';
   if (Math.hypot(x + 145, z - 55) < 48) return 'SARAFA BAZAAR';
@@ -521,29 +559,51 @@ function roadQuad(g, ax, az, bx, bz, hw, y, su){
 }
 
 function buildCity(){
+  buildGroundMask();
   // base urban ground (paver) + outer Malwa plateau grass
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(880, 880), M.paver); ground.rotation.x = -Math.PI / 2; ground.position.y = -.04; ground.receiveShadow = true; scene.add(ground);
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshStandardMaterial({ color: 0x6f7f45, roughness: 1 })); outer.rotation.x = -Math.PI / 2; outer.position.y = -.35; scene.add(outer);
-  // Kanh River water ribbon (winding through central Indore, bridges cross over it!)
-  const rv = gb('water');
+  // Kanh River water ribbon + stone embankment curbs (bridges cross over it!)
+  const rv = gb('water'), emb = gb('sandstone');
   for (let i = 0; i < KANH_RIVER.length - 1; i++){
     const [ax, az] = KANH_RIVER[i], [bx, bz] = KANH_RIVER[i + 1];
-    roadQuad(rv, ax, az, bx, bz, 9.5, -.01, 14);
+    roadQuad(rv, ax, az, bx, bz, 9.5, -.02, 14);
+    const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
+    for (let s = 0; s < L - 6; s += 8){
+      const px = ax + ux * (s + 4), pz = az + uz * (s + 4);
+      if (minRoadDist(px, pz) < RH + 3) continue;
+      for (const side of [-1, 1]){
+        const ex = px + nx * side * 9.8, ez = pz + nz * side * 9.8;
+        emb.box(ex - .55, -.04, ez - .55, ex + .55, .36, ez + .55, 2, 1, 'nsewt');
+      }
+    }
   }
-  // Road ribbons (asphalt) + center markings + lamps + AB Road BRTS median
-  const asp = gb('asphalt'), mk = gb('mark'), med = gb('median');
+  // Road ribbons (asphalt) + center markings + Kanh River bridges + lamps + AB Road BRTS median
+  const asp = gb('asphalt'), mk = gb('mark'), med = gb('median'), brg = gb('roof');
   for (const [ai, bi, kind] of EDGES){
     const [ax, az] = NODES[ai], [bx, bz] = NODES[bi];
     const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = -uz, nz = ux;
     const hw = (kind === 'ab' || kind === 'ring') ? 9.5 : 8;
-    roadQuad(asp, ax - ux * 4, az - uz * 4, bx + ux * 4, bz + uz * 4, hw, .01, 10);
+    roadQuad(asp, ax - ux * 4, az - uz * 4, bx + ux * 4, bz + uz * 4, hw, .02, 10);
+    // Bridge parapets & guardrails wherever a road crosses the Kanh River
+    for (let s = 6; s < L - 6; s += 4.5){
+      const px = ax + ux * s, pz = az + uz * s;
+      if (minRiverDist(px, pz) < 12.2){
+        for (const side of [-1, 1]){
+          const bx1 = px + nx * side * (hw + .45), bz1 = pz + nz * side * (hw + .45);
+          brg.box(bx1 - .4, .02, bz1 - .4, bx1 + .4, .95, bz1 + .4, 2, 1, 'nsewt');
+          emb.box(bx1 - .52, .95, bz1 - .52, bx1 + .52, 1.18, bz1 + .52, 2, 1, 'nsewt');
+          addBoxCol(bx1 - .5, bz1 - .5, bx1 + .5, bz1 + .5).h = 1.2;
+        }
+      }
+    }
     // dashed lane line (or BRTS median on AB Road)
     for (let s = 12; s < L - 12; s += 7){
       const s2 = Math.min(s + 3.4, L - 12);
       if (kind === 'ab'){
-        roadQuad(med, ax + ux * s, az + uz * s, ax + ux * s2, az + uz * s2, .45, .06, 2);
+        roadQuad(med, ax + ux * s, az + uz * s, ax + ux * s2, az + uz * s2, .45, .07, 2);
       } else {
-        roadQuad(mk, ax + ux * s, az + uz * s, ax + ux * s2, az + uz * s2, .14, .04, 4);
+        roadQuad(mk, ax + ux * s, az + uz * s, ax + ux * s2, az + uz * s2, .14, .05, 4);
       }
     }
     // street lamps & avenue trees along both sides
@@ -551,11 +611,11 @@ function buildCity(){
       const px = ax + ux * s, pz = az + uz * s;
       for (const side of [-1, 1]){
         const lx = px + nx * side * (hw + 1.1), lz = pz + nz * side * (hw + 1.1);
-        if (minRoadDist(lx, lz) > RH + .4 && minRiverDist(lx, lz) > 9) lampsPos.push([lx, lz, -nx * side, -nz * side]);
+        if (minRoadDist(lx, lz) > RH + .4 && minRiverDist(lx, lz) > 10.5) lampsPos.push([lx, lz, -nx * side, -nz * side]);
       }
       if (kind === 'ring' || kind === 'ab'){
         const tx = px + nx * (hw + 3.8), tz = pz + nz * (hw + 3.8);
-        if (minRoadDist(tx, tz) > RH + 2.5 && minRiverDist(tx, tz) > 10) treesPos.push([tx, tz, rr(.9, 1.25)]);
+        if (minRoadDist(tx, tz) > RH + 2.5 && minRiverDist(tx, tz) > 11) treesPos.push([tx, tz, rr(.9, 1.25)]);
       }
     }
     // Realistic Indian road potholes scattered along lanes (more on older inner roads, fewer on Super Corridor/BRTS)
@@ -564,13 +624,18 @@ function buildCity(){
       if (R() < (kind === 'ab' ? .42 : .68)){
         const lat = rr(-hw * .68, hw * .68), jS = s + rr(-8, 8);
         const px = ax + ux * jS + nx * lat, pz = az + uz * jS + nz * lat;
-        if (minRiverDist(px, pz) > 12) POTHOLES.push({ x: px, z: pz, r: rr(.75, 1.45), rot: R() * 6.28 });
+        if (minRiverDist(px, pz) > 14) POTHOLES.push({ x: px, z: pz, r: rr(.75, 1.45), rot: R() * 6.28 });
       }
     }
   }
-  // Roundabout / intersection asphalt caps at all 31 Chaurahas
-  for (const [nx, nz] of NODES){
-    const cap = new THREE.Mesh(new THREE.CircleGeometry(10.5, 16), M.asphalt); cap.rotation.x = -Math.PI / 2; cap.position.set(nx, .015, nz); cap.receiveShadow = true; scene.add(cap);
+  buildPotholeGrid();
+  // Roundabout / intersection asphalt caps at all 31 Chaurahas (single InstancedMesh!)
+  {
+    const capGeo = new THREE.CircleGeometry(10.5, 16); capGeo.rotateX(-Math.PI / 2);
+    const caps = new THREE.InstancedMesh(capGeo, M.asphalt, NODES.length);
+    const cd = new THREE.Object3D();
+    NODES.forEach(([nx, nz], i) => { cd.position.set(nx, .025, nz); cd.updateMatrix(); caps.setMatrixAt(i, cd.matrix); });
+    caps.receiveShadow = true; caps.frustumCulled = false; scene.add(caps);
   }
   // Iconic Indore Landmarks at their REAL geographic positions!
   buildRajwada(-105, 14);
@@ -612,25 +677,64 @@ function buildCity(){
       building(x0, z0, x1, z1, h, face, isVN && R() < .55 ? 'glass' : null);
     }
   }
-  // Billboards at major Chaurahas
-  [[-95, -35, 0], [80, -35, 1], [235, -245, 2], [-10, 235, 3], [275, -35, 2]].forEach(([x, z, k]) => {
+  // Billboards at major Chaurahas (keep streetlights clear of billboard faces!)
+  const bbs = [[-95, -35, 0], [80, -35, 1], [235, -245, 2], [-10, 235, 3], [275, -35, 2]];
+  bbs.forEach(([x, z, k]) => {
     const u0 = (k % 2) * .5, v1 = 1 - Math.floor(k / 2) * .5;
     gb('sign2').vquad(x, z - 4.3, x + 10, z - 4.3, 6, 11, [u0, v1 - .5, u0 + .5, v1]);
     gb('steelp').box(x + 2, 0, z - 4.1, x + 2.3, 6, z - 3.8, 1, 1, 'nsew'); gb('steelp').box(x + 7.7, 0, z - 4.1, x + 8, 6, z - 3.8, 1, 1, 'nsew');
   });
+  for (let i = lampsPos.length - 1; i >= 0; i--){
+    const [lx, lz] = lampsPos[i];
+    if (bbs.some(([bx, bz]) => lx > bx - 2.2 && lx < bx + 12.2 && lz > bz - 7.5 && lz < bz - 1.2)) lampsPos.splice(i, 1);
+  }
   M.sign2 = M.bb;
   // Boundary trees around the edge of Indore
   for (let s = -400; s <= 400; s += 16){ for (const e of [-404, 404]){ treesPos.push([e + rr(-3, 3), s, rr(1.1, 1.6)]); treesPos.push([s, e + rr(-3, 3), rr(1.1, 1.6)]); } }
-  // Build merged meshes
+  // Build merged city & landmark meshes
   for (const k in GBS){ const mat = M[k]; if (!mat){ console.warn('no mat', k); continue; } const mesh = new THREE.Mesh(GBS[k].build(), mat); mesh.castShadow = !['mark', 'asphalt', 'water', 'sign', 'sign2', 'paver', 'plaza', 'grass'].includes(k); mesh.receiveShadow = true; scene.add(mesh); }
+  flushLandmarks();
   buildInstancedProps();
 }
 
 // ============================== 3D ARCHITECTURAL LANDMARK HELPERS ==============================
+const LM_BATCH = new Map();
 function addMesh(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, cast = true){
-  const m = new THREE.Mesh(geo, mat);
-  m.position.set(x, y, z); if (rx || ry || rz) m.rotation.set(rx, ry, rz);
-  m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m;
+  if (!cast){
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+    m.castShadow = false; m.receiveShadow = true; scene.add(m); return m;
+  }
+  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  const mat4 = new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new V3(1, 1, 1));
+  g.applyMatrix4(mat4);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  if (!LM_BATCH.has(mat)) LM_BATCH.set(mat, []);
+  LM_BATCH.get(mat).push(g);
+  geo.dispose();
+  return null;
+}
+function flushLandmarks(){
+  for (const [mat, list] of LM_BATCH){
+    let total = 0; for (const g of list) total += g.attributes.position.count;
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
+    let o = 0;
+    for (const g of list){
+      const n = g.attributes.position.count;
+      pos.set(g.attributes.position.array, o * 3);
+      nor.set(g.attributes.normal.array, o * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+      o += n; g.dispose();
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  }
+  LM_BATCH.clear();
 }
 // Traditional Indian fluted/onion dome + golden kalasha finial via LatheGeometry
 function onionDomeGeo(r, h, segs = 16){
@@ -947,7 +1051,10 @@ function build56Arch(cx, cz, ry){
 function buildAirport(cx, cz){
   // Runway + threshold piano-key markings + centerline
   gb('asphalt').flat(cx - 46, cz - 95, cx - 20, cz + 38, .17, 10);
-  for (let z = cz - 85; z < cz + 28; z += 14) gb('mark').flat(cx - 34, z, cx - 32, z + 7, .20);
+  for (let z = cz - 85; z < cz + 28; z += 14){
+    gb('mark').flat(cx - 34, z, cx - 32, z + 7, .20);
+    glowSpots.push([cx - 46.5, z, 3.8, 0xffe082], [cx - 19.5, z, 3.8, 0xffe082]);
+  }
   for (let x = cx - 44; x <= cx - 22; x += 3.2){
     gb('mark').flat(x, cz - 92, x + 1.4, cz - 84, .20);
     gb('mark').flat(x, cz + 28, x + 1.4, cz + 36, .20);
