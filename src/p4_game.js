@@ -128,7 +128,7 @@ function findNearVehicle(){
   let best = null, bd = 5.4;
   for (const v of PARKED){ const d = Math.hypot(v.car.x - FOOT.x, v.car.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'parked', v, name: v.spec.name }; } }
   for (const c of COPS){ if (!c.active) continue; const d = Math.hypot(c.x - FOOT.x, c.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'cop', c, name: 'Police SUV 🚓' }; } }
-  for (const t of TRAFFIC){ if (!t.spawned) continue; const d = Math.hypot(t.x - FOOT.x, t.z - FOOT.z); if (d < bd + (t.type === 'bus' ? 2.5 : 0)){ bd = d; best = { src: 'traffic', t, name: t.type === 'auto' ? 'Indori Auto 🛺' : t.type === 'scooter' ? 'Indori Activa 🛵' : t.type === 'bike' ? 'MP09 Bullet 🏍️' : t.type === 'bus' ? 'iBus 🚌' : 'Car 🚗' }; } }
+  for (const t of TRAFFIC){ if (!t.spawned) continue; const d = Math.hypot(t.x - FOOT.x, t.z - FOOT.z); if (d < bd + (t.type === 'bus' ? 2.5 : 0)){ bd = d; const sp = VEH_SPECS[t.type === 'car' ? 'sedan' : t.type]; best = { src: 'traffic', t, name: sp ? sp.name : 'Car 🚗' }; } }
   return best;
 }
 function attachHeadlightsTo(model){
@@ -478,7 +478,7 @@ function tryStartMission(){
   // Instant Auto Sawari when driving an Auto Rickshaw!
   if (P_SPEC.kind === 'auto'){ startMission('auto'); return; }
   // Instant Zomata / Swiggy / Blinkit order ping when riding a 2-wheeler!
-  if (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter'){ startMission(Math.random() < .4 ? 'blinkit' : 'poha'); return; }
+  if (IS_2W(P_SPEC.kind)){ startMission(Math.random() < .4 ? 'blinkit' : 'poha'); return; }
 }
 function startMission(id){
   if (id !== 'auto' && !MISSIONS.find(q => q.id === id)) return;
@@ -502,7 +502,7 @@ function startMission(id){
   } else if (id === 'poha'){
     const app = Math.random() < .5 ? 'ZOMATA' : 'SWIGGY';
     const item = pick(FOOD_ITEMS);
-    const is2W = P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter';
+    const is2W = IS_2W(P_SPEC.kind);
     let dsel, dist = 0; for (let k = 0; k < 30; k++){ const d = pick(DESTS); const dd = Math.hypot(d[1] - P.x, d[2] - P.z); if (dd > 220){ dsel = d; dist = dd; break; } } if (!dsel){ dsel = DESTS[2]; dist = 320; }
     G.mission = { id, app, item, is2W, dest: dsel, time: Math.round(dist / 13 + 26), quality: 100, t: 0 };
     setDest(dsel[1], dsel[2], '🛵');
@@ -590,7 +590,7 @@ function updateMission(dt){
     const left = m.time - m.t;
     setHTML('obj', `🛵 <b>${m.app}</b>: ${m.item} → <b>${m.dest[0]}</b><br>⏱ ${fmtT(left)} &nbsp; Garmi: <b>${Math.round(m.quality)}%</b>`);
     if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 12.5){
-      const b2w = (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter') ? 100 : 0;
+      const b2w = IS_2W(P_SPEC.kind) ? 100 : 0;
       const rw = Math.round(280 + left * 5 + m.quality * 2 + b2w);
       endMission(true, `🛵 ${m.app} DELIVERED!`, `${m.item} garam pahucha! 5★ Rating${b2w ? ' +₹100 2W Bonus' : ''}  +₹${rw}`, rw);
     } else if (left <= 0) endMission(false, `${m.app} CANCELLED`, 'Order late ho gaya bhiya... 1★ Rating 😤');
@@ -932,7 +932,7 @@ function updateHUD(dt){
   } else if (!G.mission && !G.onFoot && P_SPEC.kind === 'auto'){
     setHTML('prompt', `🛺 <b>Auto Sawari</b> — Sawari uthao aur kiraya kamao!<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao sawari lene ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
-  } else if (!G.mission && !G.onFoot && (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter')){
+  } else if (!G.mission && !G.onFoot && IS_2W(P_SPEC.kind)){
     setHTML('prompt', `🛵 <b>Zomata / Swiggy / ⚡ Blinkit</b> — Deliver karo (+₹100 2W bonus!)<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao order accept karne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
   } else { pr.classList.add('hidden'); $('actBtn').classList.remove('hot'); }
@@ -1075,23 +1075,25 @@ function init(){
   indexCircles();
   buildTraffic(); buildPeds(); buildCows(); buildPickups(); setupMarkers(); setupRaceArrows(); buildMinimap(); scene.add(smoke.pts); scene.add(debris.mesh);
   FOOT.model = buildPlayerChar();
-  // Starter car buttons in Options
+  // Starter car buttons in Options (Indore's most popular 4W & 2W!)
   const cbox = $('carBtns');
-  [['sedan', '🚗 Sedan'], ['sports', '🏎️ Turbo GT'], ['suv', '🚙 Thar SUV'], ['bike', '🏍️ Bullet'], ['scooter', '🛵 Activa'], ['auto', '🛺 Auto']].forEach(([k, label]) => {
+  [['swift', '🚗 Swift'], ['creta', '🚙 Creta'], ['suv', '🚙 Thar'], ['sedan', '🚗 Dzire'], ['wagonr', '🚐 Wagon R'], ['nexon', '🚙 Nexon'], ['bike', '🏍️ Bullet'], ['splendor', '🏍️ Splendor+'], ['pulsar', '🏍️ Pulsar'], ['scooter', '🛵 Activa'], ['auto', '🛺 Auto']].forEach(([k, label]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn'; b.dataset.ck = k; b.textContent = label;
     b.onclick = () => setStarterCar(k); cbox.appendChild(b);
   });
-  setStarterCar(save.carKind || 'sedan');
-  // Parked special vehicles around Indore so you can hop out and switch rides!
+  setStarterCar(save.carKind || 'swift');
+  // Parked real Indore vehicles around the city so you can hop out and switch rides!
   [
-    ['sports', 0xff6d00, -52, -24, Math.PI / 2, 'MP09 TURBO'],
-    ['bike', 0xd32f2f, -62, -24, -Math.PI / 2, 'MP09 BIKE'],
+    ['creta', 0xf5f5f5, -52, -24, Math.PI / 2, 'MP09 CRETA'],
+    ['splendor', 0x1c1e22, -62, -24, -Math.PI / 2, 'MP09 SPLNDR'],
     ['scooter', 0xf5f5f5, -78, -24, -Math.PI / 2, 'MP09 ACTIVA'],
     ['auto', 0xffffff, -88, -24, -Math.PI / 2, 'MP09 AUTO'],
     ['scooter', 0xe53935, 105, -48, .6, 'ZOMATA 2W'],
-    ['bike', 0xff6d00, 118, -56, .6, 'SWIGGY 2W'],
+    ['pulsar', 0xd32f2f, 118, -56, .6, 'SWIGGY 2W'],
     ['scooter', 0xf8cb46, 160, -10, Math.PI / 2, 'BLINKIT 8M'],
-    ['suv', 0x1565c0, 242, -255, -2.3, 'MP09 THAR'],
+    ['suv', 0x111317, 242, -255, -2.3, 'MP09 THAR'],
+    ['nexon', 0x1565c0, 212, -175, .66, 'MP09 NEXON'],
+    ['wagonr', 0xd8dce0, 72, -12, 0, 'MP09 WAGONR'],
     ['bus', 0xffffff, 190, -190, .66, 'INDORE IBUS'],
   ].forEach(([kind, col, x, z, th, plate]) => {
     const { model, spec } = buildDrivable(kind, col, plate);

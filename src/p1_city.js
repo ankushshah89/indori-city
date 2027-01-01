@@ -190,20 +190,40 @@ const M = {
   median: new THREE.MeshStandardMaterial({ map: medianT, roughness: .7 }),
   mark: new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: .7 }),
   shop: shopMat, glass: glassMat, sign: signMat, bb: bbMat,
-  rwStone: new THREE.MeshStandardMaterial({ map: rwStoneT, roughness: .9 }),
-  rwWood: new THREE.MeshStandardMaterial({ map: rwWoodT, roughness: .85 }),
-  rwGate: new THREE.MeshStandardMaterial({ map: rwGateT, roughness: .85 }),
-  temple: new THREE.MeshStandardMaterial({ map: templeT, roughness: .8 }),
-  saffron: new THREE.MeshStandardMaterial({ color: 0xff7a00, roughness: .7, side: THREE.DoubleSide }),
-  white: new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: .8 }),
-  bronze: new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: .45, metalness: .6 }),
-  water: new THREE.MeshStandardMaterial({ color: 0x3a7fa8, roughness: .15, metalness: .2 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: .8 }),
-  steel: new THREE.MeshStandardMaterial({ color: 0x8c949c, roughness: .5, metalness: .6 }),
+  rwStone: new THREE.MeshStandardMaterial({ map: rwStoneT, roughness: .88 }),
+  rwWood: new THREE.MeshStandardMaterial({ map: rwWoodT, roughness: .82 }),
+  rwGate: new THREE.MeshStandardMaterial({ map: rwGateT, roughness: .82 }),
+  temple: new THREE.MeshStandardMaterial({ map: templeT, roughness: .78 }),
+  saffron: new THREE.MeshStandardMaterial({ color: 0xff7a00, roughness: .65, side: THREE.DoubleSide }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: .78 }),
+  marble: new THREE.MeshStandardMaterial({ color: 0xf6f1e7, roughness: .35, metalness: .08 }),
+  sandstone: new THREE.MeshStandardMaterial({ color: 0xd9b382, roughness: .85 }),
+  terracotta: new THREE.MeshStandardMaterial({ color: 0xc96b43, roughness: .82 }),
+  darkWood: new THREE.MeshStandardMaterial({ color: 0x4c2e19, roughness: .78 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xf2b729, roughness: .28, metalness: .88 }),
+  mallGlass: new THREE.MeshStandardMaterial({ color: 0x5488b0, roughness: .14, metalness: .72 }),
+  bronze: new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: .40, metalness: .68 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x3a7fa8, roughness: .12, metalness: .25 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x26282c, roughness: .78 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x9aa4ae, roughness: .38, metalness: .72 }),
 };
+const c21T = tex(cnv(512, 128, g => {
+  g.fillStyle = '#0d1b2a'; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = '#ffd54f'; g.lineWidth = 8; g.strokeRect(4, 4, 504, 120);
+  txt(g, 'C21  MALL', 256, 56, 68, '#ffca28', 460);
+  txt(g, 'CENTURY 21 • MALHAR MEGA MALL • INDORE', 256, 102, 18, '#e0f2fe', 460, '700 ');
+}), false);
+const arch56T = tex(cnv(512, 128, g => {
+  g.fillStyle = '#7f1d1d'; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = '#fbbf24'; g.lineWidth = 8; g.strokeRect(4, 4, 504, 120);
+  txt(g, '★ 56 DUKAN ★', 256, 56, 62, '#fde047', 460);
+  txt(g, 'CHHAPPAN DUKAN • INDORE SMART FOOD STREET', 256, 102, 17, '#ffffff', 460, '700 ');
+}), false);
+M.c21Sign = new THREE.MeshStandardMaterial({ map: c21T, emissiveMap: c21T, emissive: 0xffffff, emissiveIntensity: .35, roughness: .45 });
+M.arch56Sign = new THREE.MeshStandardMaterial({ map: arch56T, emissiveMap: arch56T, emissive: 0xffffff, emissiveIntensity: .35, roughness: .45 });
 PALS.forEach((p, i) => M['f' + i] = facade(p, 100 + i));
 M.stripe0 = stripeMats[0]; M.stripe1 = stripeMats[1]; M.stripe2 = stripeMats[2]; M.stripe3 = stripeMats[3];
-const NIGHT_MATS = [shopMat, glassMat, signMat, bbMat, ...PALS.map((p, i) => M['f' + i])];
+const NIGHT_MATS = [shopMat, glassMat, signMat, bbMat, M.c21Sign, M.arch56Sign, ...PALS.map((p, i) => M['f' + i])];
 
 // ============================== GEOMETRY BUILDER ==============================
 class GB {
@@ -380,26 +400,93 @@ function zoneName(x, z){
   return 'INDORE';
 }
 const MAPDRAW = { areas: [], labels: [] };
-const lampsPos = [], treesPos = [], tanksPos = [], glowSpots = [], stringLights = [];
+const lampsPos = [], treesPos = [], tanksPos = [], glowSpots = [], stringLights = [], POTHOLES = [];
 
 function building(x0, z0, x1, z1, h, front, style){
   addBoxCol(x0, z0, x1, z1).h = h + 1;
-  const uoff = Math.floor(R() * 4) * .5;
-  if (style === 'glass'){ gb('glass').box(x0, 0, z0, x1, h, z1, 6, 8, 'nsew', uoff); gb('roof').box(x0, h - .01, z0, x1, h, z1, 10, 10, 't'); gb('roof').box(x0 + 2, h, z0 + 2, x1 - 2, h + 2.5, z1 - 2, 10, 10, 'nsewt'); return; }
+  const uoff = Math.floor(R() * 4) * .5, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const bw = x1 - x0, bd = z1 - z0;
+  if (style === 'glass'){
+    const podH = Math.min(5.2, h * .2);
+    gb('dark').box(x0 - .2, 0, z0 - .2, x1 + .2, podH, z1 + .2, 4, 4, 'nsewt');
+    const shaftTop = h > 26 ? h * .82 : h;
+    gb('glass').box(x0, podH, z0, x1, shaftTop, z1, 6, 8, 'nsew', uoff);
+    const st = gb('steelp');
+    for (const [fx, fz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) st.box(fx - .35, 0, fz - .35, fx + .35, shaftTop + .8, fz + .35, 1, 1, 'nsewt');
+    st.box(x0 - .25, shaftTop - .35, z0 - .25, x1 + .25, shaftTop + .25, z1 + .25, 1, 1, 'nsewt');
+    if (h > 26){
+      const ins = Math.min(2.2, Math.min(bw, bd) * .16);
+      gb('glass').box(x0 + ins, shaftTop, z0 + ins, x1 - ins, h, z1 - ins, 6, 8, 'nsew', uoff);
+      gb('roof').box(x0 + ins, h - .01, z0 + ins, x1 - ins, h + .2, z1 - ins, 10, 10, 't');
+      st.box(x0 + ins - .2, h - .25, z0 + ins - .2, x1 - ins + .2, h + .35, z1 - ins + .2, 1, 1, 'nsewt');
+      gb('roof').box(cx - 2.2, h, cz - 2.2, cx + 2.2, h + 2.6, cz + 2.2, 8, 8, 'nsewt');
+      st.box(cx - .12, h + 2.6, cz - .12, cx + .12, h + 8.5, cz + .12, 1, 1, 'nsewt');
+    } else {
+      gb('roof').box(x0, h - .01, z0, x1, h + .1, z1, 10, 10, 't');
+      gb('roof').box(x0 + 2, h, z0 + 2, x1 - 2, h + 2.0, z1 - 2, 10, 10, 'nsewt');
+    }
+    return;
+  }
   const fk = 'f' + Math.floor(R() * PALS.length);
   if (h < 4.6){ gb('shop').box(x0, 0, z0, x1, h, z1, 6, 3.6, 'nsew', uoff); }
-  else { gb('shop').box(x0, 0, z0, x1, 3.6, z1, 6, 3.6, 'nsew', uoff); gb(fk).box(x0 + .15, 3.6, z0 + .15, x1 - .15, h, z1 - .15, 8, 9, 'nsew', uoff); }
-  gb('roof').box(x0, h, z0, x1, h + .5, z1, 10, 10, 't');
-  gb(fk).box(x0, h, z0, x1, h + .9, z0 + .25, 8, 9, 'nsewt'); gb(fk).box(x0, h, z1 - .25, x1, h + .9, z1, 8, 9, 'nsewt');
-  gb(fk).box(x0, h, z0, x0 + .25, h + .9, z1, 8, 9, 'nsewt'); gb(fk).box(x1 - .25, h, z0, x1, h + .9, z1, 8, 9, 'nsewt');
-  const si = Math.floor(R() * 24), uv = signUV(si), o = .12;
-  const w = (front === 'n' || front === 's') ? x1 - x0 : z1 - z0;
-  const sw = Math.min(w - 1, 7), y0 = 2.55, y1 = 3.45;
-  if (front === 'n'){ const cx = (x0 + x1) / 2; gb('sign').vquad(cx + sw / 2, z0 - o, cx - sw / 2, z0 - o, y0, y1, uv); }
-  if (front === 's'){ const cx = (x0 + x1) / 2; gb('sign').vquad(cx - sw / 2, z1 + o, cx + sw / 2, z1 + o, y0, y1, uv); }
-  if (front === 'e'){ const cz = (z0 + z1) / 2; gb('sign').vquad(x1 + o, cz + sw / 2, x1 + o, cz - sw / 2, y0, y1, uv); }
-  if (front === 'w'){ const cz = (z0 + z1) / 2; gb('sign').vquad(x0 - o, cz - sw / 2, x0 - o, cz + sw / 2, y0, y1, uv); }
-  if (R() < .6) tanksPos.push([lerp(x0 + 1.5, x1 - 1.5, R()), h + .5, lerp(z0 + 1.5, z1 - 1.5, R())]);
+  else {
+    gb('shop').box(x0, 0, z0, x1, 3.6, z1, 6, 3.6, 'nsew', uoff);
+    gb(fk).box(x0 + .15, 3.6, z0 + .15, x1 - .15, h, z1 - .15, 8, 9, 'nsew', uoff);
+    // 3D corner structural pilasters (gives architectural relief instead of flat box edges!)
+    for (const [px, pz] of [[x0 + .18, z0 + .18], [x1 - .18, z0 + .18], [x0 + .18, z1 - .18], [x1 - .18, z1 - .18]]){
+      gb('roof').box(px - .26, 3.6, pz - .26, px + .26, h + .2, pz + .26, 4, 4, 'nsew');
+    }
+    // 3D ground-floor shop chhajja / sunshade ledge + colorful striped shop awning on front face
+    gb('roof').box(x0 - .35, 3.45, z0 - .35, x1 + .35, 3.72, z1 + .35, 6, 6, 'nsewt');
+    if (R() < .68){
+      const ak = 'stripe' + Math.floor(R() * 4), aw = Math.min((front === 'n' || front === 's' ? bw : bd) * .72, 8.5);
+      if (front === 's') gb(ak).box(cx - aw / 2, 2.38, z1, cx + aw / 2, 2.60, z1 + 1.15, 1.5, 1, 'nsewt');
+      if (front === 'n') gb(ak).box(cx - aw / 2, 2.38, z0 - 1.15, cx + aw / 2, 2.60, z0, 1.5, 1, 'nsewt');
+      if (front === 'e') gb(ak).box(x1, 2.38, cz - aw / 2, x1 + 1.15, 2.60, cz + aw / 2, 1.5, 1, 'nsewt');
+      if (front === 'w') gb(ak).box(x0 - 1.15, 2.38, cz - aw / 2, x0, 2.60, cz + aw / 2, 1.5, 1, 'nsewt');
+    }
+    // 3D protruding Indori balconies with concrete slab, low parapet, steel top rail & facade AC outdoor units!
+    const balW = Math.min((front === 'n' || front === 's' ? bw : bd) * .56, 7.4);
+    for (let fy = 6.6; fy < h - 1.5; fy += 3.2){
+      if (front === 's'){
+        gb('roof').box(cx - balW / 2, fy, z1 - .1, cx + balW / 2, fy + .22, z1 + .92, 4, 4, 'nsewt');
+        gb(fk).box(cx - balW / 2, fy + .22, z1 + .78, cx + balW / 2, fy + .82, z1 + .92, 4, 4, 'nsewt');
+        gb('dark').box(cx - balW / 2, fy + 1.08, z1 + .82, cx + balW / 2, fy + 1.15, z1 + .90, 2, 2, 'nsewt');
+        if (R() < .5) gb('white').box(cx + balW / 2 + .35, fy + .6, z1 - .05, cx + balW / 2 + 1.1, fy + 1.15, z1 + .42, 2, 2, 'nsewt'); // 3D AC unit
+      } else if (front === 'n'){
+        gb('roof').box(cx - balW / 2, fy, z0 - .92, cx + balW / 2, fy + .22, z0 + .1, 4, 4, 'nsewt');
+        gb(fk).box(cx - balW / 2, fy + .22, z0 - .92, cx + balW / 2, fy + .82, z0 - .78, 4, 4, 'nsewt');
+        gb('dark').box(cx - balW / 2, fy + 1.08, z0 - .90, cx + balW / 2, fy + 1.15, z0 - .82, 2, 2, 'nsewt');
+        if (R() < .5) gb('white').box(cx - balW / 2 - 1.1, fy + .6, z0 - .42, cx - balW / 2 - .35, fy + 1.15, z0 + .05, 2, 2, 'nsewt');
+      } else if (front === 'e'){
+        gb('roof').box(x1 - .1, fy, cz - balW / 2, x1 + .92, fy + .22, cz + balW / 2, 4, 4, 'nsewt');
+        gb(fk).box(x1 + .78, fy + .22, cz - balW / 2, x1 + .92, fy + .82, cz + balW / 2, 4, 4, 'nsewt');
+        gb('dark').box(x1 + .82, fy + 1.08, cz - balW / 2, x1 + .90, fy + 1.15, cz + balW / 2, 2, 2, 'nsewt');
+      } else {
+        gb('roof').box(x0 - .92, fy, cz - balW / 2, x0 + .1, fy + .22, cz + balW / 2, 4, 4, 'nsewt');
+        gb(fk).box(x0 - .92, fy + .22, cz - balW / 2, x0 - .78, fy + .82, cz + balW / 2, 4, 4, 'nsewt');
+        gb('dark').box(x0 - .90, fy + 1.08, cz - balW / 2, x0 - .82, fy + 1.15, cz + balW / 2, 2, 2, 'nsewt');
+      }
+    }
+  }
+  // Roof slab + overhanging cornice + parapet walls
+  gb('roof').box(x0 - .28, h - .05, z0 - .28, x1 + .28, h + .24, z1 + .28, 10, 10, 'nsewt');
+  gb(fk).box(x0, h + .2, z0, x1, h + 1.05, z0 + .28, 8, 9, 'nsewt'); gb(fk).box(x0, h + .2, z1 - .28, x1, h + 1.05, z1, 8, 9, 'nsewt');
+  gb(fk).box(x0, h + .2, z0, x0 + .28, h + 1.05, z1, 8, 9, 'nsewt'); gb(fk).box(x1 - .28, h + .2, z0, x1, h + 1.05, z1, 8, 9, 'nsewt');
+  // 3D rooftop stair-headroom (mumty) on most buildings for authentic Indian skyline
+  if (h > 6 && R() < .65){
+    const mx = cx + rr(-bw * .2, bw * .2), mz = cz + rr(-bd * .2, bd * .2);
+    gb(fk).box(mx - 1.6, h + .2, mz - 1.8, mx + 1.6, h + 2.7, mz + 1.8, 6, 6, 'nsewt');
+    gb('roof').box(mx - 1.9, h + 2.7, mz - 2.1, mx + 1.9, h + 2.98, mz + 2.1, 6, 6, 'nsewt');
+  }
+  const si = Math.floor(R() * 24), uv = signUV(si), o = .14;
+  const w = (front === 'n' || front === 's') ? bw : bd;
+  const sw = Math.min(w - 1, 7), y0 = 2.65, y1 = 3.48;
+  if (front === 'n'){ gb('sign').vquad(cx + sw / 2, z0 - o, cx - sw / 2, z0 - o, y0, y1, uv); }
+  if (front === 's'){ gb('sign').vquad(cx - sw / 2, z1 + o, cx + sw / 2, z1 + o, y0, y1, uv); }
+  if (front === 'e'){ gb('sign').vquad(x1 + o, cz + sw / 2, x1 + o, cz - sw / 2, y0, y1, uv); }
+  if (front === 'w'){ gb('sign').vquad(x0 - o, cz - sw / 2, x0 - o, cz + sw / 2, y0, y1, uv); }
+  if (R() < .62) tanksPos.push([lerp(x0 + 1.5, x1 - 1.5, R()), h + .4, lerp(z0 + 1.5, z1 - 1.5, R())]);
 }
 function boxClear(x0, z0, x1, z1, pad){
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, rad = Math.hypot((x1 - x0) / 2, (z1 - z0) / 2) + (pad || 2);
@@ -471,6 +558,15 @@ function buildCity(){
         if (minRoadDist(tx, tz) > RH + 2.5 && minRiverDist(tx, tz) > 10) treesPos.push([tx, tz, rr(.9, 1.25)]);
       }
     }
+    // Realistic Indian road potholes scattered along lanes (more on older inner roads, fewer on Super Corridor/BRTS)
+    const phStep = kind === 'st' || kind === 'mg' ? 38 : kind === 'food' ? 46 : 72;
+    for (let s = 22; s < L - 22; s += phStep){
+      if (R() < (kind === 'ab' ? .42 : .68)){
+        const lat = rr(-hw * .68, hw * .68), jS = s + rr(-8, 8);
+        const px = ax + ux * jS + nx * lat, pz = az + uz * jS + nz * lat;
+        if (minRiverDist(px, pz) > 12) POTHOLES.push({ x: px, z: pz, r: rr(.75, 1.45), rot: R() * 6.28 });
+      }
+    }
   }
   // Roundabout / intersection asphalt caps at all 31 Chaurahas
   for (const [nx, nz] of NODES){
@@ -478,14 +574,15 @@ function buildCity(){
   }
   // Iconic Indore Landmarks at their REAL geographic positions!
   buildRajwada(-105, 14);
-  buildPark(188, -285, 42); // Meghdoot Garden (NE, right beside Vijay Nagar!)
-  buildPark(-240, 175, 28); // Lal Bagh Gardens (SW)
-  buildTemple(335, -20);    // Khajrana Ganesh Mandir (East!)
-  buildTemple(-215, 265);   // Annapurna Mandir (SW!)
-  buildTowers(278, -295);   // Vijay Nagar Glass Skyline (NE!)
-  buildMall(228, -172);     // C21 / Malhar Mall (AB Road!)
-  buildAirport(-345, -275); // Devi Ahilya Airport runway (NW!)
-  // 56 Dukan food street stalls (New Palasia, between nodes 13 & 14)
+  buildPark(188, -285, 42);           // Meghdoot Garden (NE, right beside Vijay Nagar!)
+  buildLalBagh(-240, 175, 28);        // Lal Bagh Palace & Gardens (SW!)
+  buildKhajranaTemple(335, -20);      // Khajrana Ganesh Mandir (East!)
+  buildAnnapurnaTemple(-215, 265);    // Annapurna Mandir with 4 Elephants & Gopuram (SW!)
+  buildTowers(278, -295);             // Vijay Nagar Glass Skyline (NE!)
+  buildMall(228, -172);               // C21 / Malhar Mega Mall (AB Road!)
+  buildAirport(-345, -275);           // Devi Ahilya Bai Holkar Airport (NW!)
+  // 56 Dukan food street stalls + iconic welcome arch (New Palasia, between nodes 13 & 14)
+  build56Arch(lerp(NODES[13][0], NODES[14][0], .12), lerp(NODES[13][1], NODES[14][1], .12), Math.atan2(NODES[14][0] - NODES[13][0], NODES[14][1] - NODES[13][1]));
   const n56 = [24, 25, 26, 27, 28, 19, 9, 23];
   let q = 0;
   for (let t = .18; t <= .84; t += .16){
@@ -506,7 +603,6 @@ function buildCity(){
     for (let gz = -360; gz <= 340; gz += 26){
       const w = rr(12, 20), d = rr(12, 20), x0 = gx + rr(-3, 3), z0 = gz + rr(-3, 3), x1 = x0 + w, z1 = z0 + d;
       if (!boxClear(x0, z0, x1, z1, 3.2)) continue;
-      // keep airport runway & parks clear
       if (x0 < -280 && z0 < -200) continue;
       if (Math.hypot(x0 - 188, z0 + 285) < 52 || Math.hypot(x0 + 240, z0 - 175) < 38) continue;
       const isVN = x0 > 180 && z0 < -140;
@@ -530,54 +626,364 @@ function buildCity(){
   buildInstancedProps();
 }
 
+// ============================== 3D ARCHITECTURAL LANDMARK HELPERS ==============================
+function addMesh(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, cast = true){
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z); if (rx || ry || rz) m.rotation.set(rx, ry, rz);
+  m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m;
+}
+// Traditional Indian fluted/onion dome + golden kalasha finial via LatheGeometry
+function onionDomeGeo(r, h, segs = 16){
+  const pts = [
+    new THREE.Vector2(r * .88, 0), new THREE.Vector2(r * 1.02, h * .24),
+    new THREE.Vector2(r * .98, h * .48), new THREE.Vector2(r * .74, h * .72),
+    new THREE.Vector2(r * .36, h * .88), new THREE.Vector2(r * .10, h * .96),
+    new THREE.Vector2(0, h)
+  ];
+  return new THREE.LatheGeometry(pts, segs);
+}
+// Ornate 8-pillared Rajasthani/Maratha Chhatri cupola
+function addChhatri(x, y, z, r, h, matBase, matDome){
+  addMesh(new THREE.CylinderGeometry(r * 1.08, r * 1.15, .45, 8), matBase, x, y + .22, z);
+  for (let i = 0; i < 8; i++){
+    const a = i * (Math.PI / 4);
+    addMesh(new THREE.CylinderGeometry(.11, .14, h * .55, 6), matBase, x + Math.cos(a) * r * .82, y + .45 + h * .275, z + Math.sin(a) * r * .82);
+  }
+  const ey = y + .45 + h * .55;
+  addMesh(new THREE.CylinderGeometry(r * 1.24, r * 1.02, .32, 8), matBase, x, ey + .16, z); // overhanging chhajja eave
+  addMesh(onionDomeGeo(r * .96, h * .62, 16), matDome, x, ey + .30, z);
+  addMesh(new THREE.SphereGeometry(r * .14, 8, 6), M.gold, x, ey + .30 + h * .62 + r * .08, z);
+  addMesh(new THREE.ConeGeometry(r * .08, r * .35, 6), M.gold, x, ey + .30 + h * .62 + r * .30, z);
+}
+// Curved parabolic Nagara Shikhara spire (authentic Hindu temple curve!)
+function shikharaGeo(r, h, segs = 12){
+  const pts = [];
+  for (let i = 0; i <= 14; i++){
+    const t = i / 14;
+    const rad = r * Math.pow(1 - t * .86, 0.72) * (1 + Math.sin(t * Math.PI * 10) * .035);
+    pts.push(new THREE.Vector2(Math.max(.12, rad), t * h));
+  }
+  pts.push(new THREE.Vector2(0, h));
+  return new THREE.LatheGeometry(pts, segs);
+}
+
 const RAJ = { top: 30, cx: -105, cz: 14 };
+const FLAGS = [];
+
+// ============================== 1. RAJWADA PALACE (7-STORY HOLKAR MASTERPIECE) ==============================
 function buildRajwada(cx, cz){
   RAJ.cx = cx; RAJ.cz = cz;
   gb('plaza').flat(cx - 38, cz - 26, cx + 38, cz + 26, .16, 4);
-  addBoxCol(cx - 19, cz + 4, cx + 19, cz + 18).h = 32; addBoxCol(cx - 32, cz + 6, cx - 19, cz + 18).h = 12; addBoxCol(cx + 19, cz + 6, cx + 32, cz + 18).h = 12; addBoxCol(cx - 6, cz + 2.6, cx + 6, cz + 4).h = 12.5;
-  const st = gb('rwStone'), wd = gb('rwWood'), rf = gb('roof');
-  st.box(cx - 19, .15, cz + 4, cx + 19, 9.4, cz + 18, 4.3, 9.6, 'nsew');
-  st.box(cx - 32, .15, cz + 6, cx - 19, 8, cz + 18, 4.3, 9.6, 'nsew'); st.box(cx + 19, .15, cz + 6, cx + 32, 8, cz + 18, 4.3, 9.6, 'nsew');
-  rf.box(cx - 32, 8, cz + 6, cx - 19, 8.3, cz + 18, 10, 10, 't'); rf.box(cx + 19, 8, cz + 6, cx + 32, 8.3, cz + 18, 10, 10, 't');
-  gb('rwGate').box(cx - 6, .15, cz + 2.6, cx + 6, 12, cz + 4, 12, 11.85, 'nsew'); rf.box(cx - 6, 12, cz + 2.6, cx + 6, 12.3, cz + 4, 10, 10, 't');
-  let y = 9.4;
-  for (let k = 0; k < 5; k++){ const hw = 18 - k * 1.5, zf = cz + 4.6 + k * .6, zb = cz + 17.4 - k * .5; wd.box(cx - hw, y, zf, cx + hw, y + 3.6, zb, 4, 3.6, 'nsew'); rf.box(cx - hw - .4, y + 3.6, zf - .5, cx + hw + .4, y + 3.85, zb + .3, 10, 10, 'nsewt'); y += 3.85; }
+  addBoxCol(cx - 19, cz + 4, cx + 19, cz + 18).h = 34;
+  addBoxCol(cx - 33, cz + 5, cx - 19, cz + 18).h = 16;
+  addBoxCol(cx + 19, cz + 5, cx + 33, cz + 18).h = 16;
+  addBoxCol(cx - 6.5, cz + 2.2, cx + 6.5, cz + 4.2).h = 14;
+  const st = gb('rwStone'), wd = gb('rwWood'), rf = gb('roof'), dk = gb('darkWood');
+  // 3 Lower Stone Stories (central block + flanking wings) with horizontal chhajjas & carved pilasters
+  st.box(cx - 19, .15, cz + 4, cx + 19, 9.8, cz + 18, 4.3, 9.6, 'nsew');
+  st.box(cx - 32, .15, cz + 6, cx - 19, 8.6, cz + 18, 4.3, 9.6, 'nsew');
+  st.box(cx + 19, .15, cz + 6, cx + 32, 8.6, cz + 18, 4.3, 9.6, 'nsew');
+  rf.box(cx - 32.4, 8.6, cz + 5.6, cx - 19, 9.0, cz + 18.2, 10, 10, 'nsewt');
+  rf.box(cx + 19, 8.6, cz + 5.6, cx + 32.4, 9.0, cz + 18.2, 10, 10, 'nsewt');
+  // Horizontal carved stone stringcourses & overhanging chhajjas across lower facade
+  for (const sy of [3.5, 6.7, 9.6]){
+    gb('sandstone').box(cx - 19.4, sy, cz + 3.4, cx + 19.4, sy + .35, cz + 4.2, 4, 1, 'nsewt');
+  }
+  // 3D Stone pilasters framing the front facade arches
+  for (const px of [-17.5, -12.5, -7.2, 7.2, 12.5, 17.5]){
+    gb('sandstone').box(cx + px - .42, .15, cz + 3.65, cx + px + .42, 9.8, cz + 4.2, 2, 4, 'nsewt');
+  }
+  // Grand Central Wooden Darwaza (Entrance Gatehouse) with projecting arch surround & crowning Bangla Chhatri
+  gb('rwGate').box(cx - 6.2, .15, cz + 2.4, cx + 6.2, 11.6, cz + 4.1, 12.4, 11.45, 'nsew');
+  gb('sandstone').box(cx - 6.6, 11.6, cz + 2.0, cx + 6.6, 12.15, cz + 4.3, 6, 1, 'nsewt');
+  // Flanking gate pilasters + twin projecting upper gate jharokhas
+  for (const sx of [-1, 1]){
+    gb('sandstone').box(cx + sx * 6.0 - .45, .15, cz + 2.0, cx + sx * 6.0 + .45, 12.0, cz + 2.6, 2, 4, 'nsewt');
+    dk.box(cx + sx * 4.4 - 1.2, 6.2, cz + 1.5, cx + sx * 4.4 + 1.2, 9.4, cz + 2.5, 2, 2, 'nsewt');
+    gb('sandstone').box(cx + sx * 4.4 - 1.4, 9.4, cz + 1.2, cx + sx * 4.4 + 1.4, 9.75, cz + 2.6, 2, 1, 'nsewt');
+  }
+  // Flanking octagonal corner bastions (Burj) with ornate 8-pillared Chhatris on top!
+  for (const sx of [-1, 1]){
+    const bx = cx + sx * 32, bz = cz + 7.2;
+    addMesh(new THREE.CylinderGeometry(3.2, 3.6, 11.0, 8), M.sandstone, bx, 5.65, bz);
+    addMesh(new THREE.CylinderGeometry(3.65, 3.3, .55, 8), M.sandstone, bx, 11.3, bz);
+    addChhatri(bx, 11.55, bz, 2.7, 5.2, M.sandstone, M.marble);
+    // Wing rooftop chhatris
+    addChhatri(cx + sx * 24.5, 9.0, cz + 11.5, 2.2, 4.4, M.sandstone, M.marble);
+  }
+  // 4 Upper Wooden Stories (Stories 4-7) stepping gracefully inward with 3D Jharokha balconies & overhanging eaves
+  let y = 9.8;
+  for (let k = 0; k < 4; k++){
+    const hw = 18.2 - k * 2.1, zf = cz + 4.4 + k * .65, zb = cz + 17.5 - k * .55, fh = 3.65;
+    wd.box(cx - hw, y, zf, cx + hw, y + fh, zb, 4, fh, 'nsew');
+    // Sloped overhanging wooden chhajja eave + decorative parapet rail
+    dk.box(cx - hw - .75, y + fh - .05, zf - .85, cx + hw + .75, y + fh + .30, zb + .45, 6, 1, 'nsewt');
+    // 3D Projecting carved Jharokha bay balconies along each wooden floor!
+    const nJ = k < 2 ? 3 : 1;
+    for (let j = 0; j < nJ; j++){
+      const jx = nJ === 1 ? cx : cx + (j - 1) * (hw * .62);
+      dk.box(jx - 1.5, y + .25, zf - 1.05, jx + 1.5, y + 2.65, zf + .05, 2, 2, 'nsewt');
+      gb('sandstone').box(jx - 1.75, y + 2.65, zf - 1.25, jx + 1.75, y + 2.95, zf + .1, 2, 1, 'nsewt');
+    }
+    y += fh + .30;
+  }
+  // Crowning 7th-story central Holkar pavilion + golden chhatri dome + Maratha saffron flag!
+  wd.box(cx - 7.5, y, cz + 7.2, cx + 7.5, y + 3.4, cz + 14.8, 4, 3.4, 'nsew');
+  dk.box(cx - 8.2, y + 3.4, cz + 6.6, cx + 8.2, y + 3.8, cz + 15.4, 6, 1, 'nsewt');
+  y += 3.8;
   RAJ.top = y;
-  addBoxCol(cx - 1.6, cz - 14, cx + 1.6, cz - 10.8);
-  gb('rwStone').box(cx - 1.6, .15, cz - 14, cx + 1.6, 3, cz - 10.8, 4.3, 9.6, 'nsew'); gb('roof').box(cx - 1.8, 3, cz - 14.2, cx + 1.8, 3.25, cz - 10.6, 10, 10, 'nsewt');
-  gb('grass').box(cx - 32, .15, cz - 9, cx - 10, .3, cz + 1, 4, 1, 'nsewt'); gb('grass').box(cx + 10, .15, cz - 9, cx + 32, .3, cz + 1, 4, 1, 'nsewt');
+  addChhatri(cx, y, cz + 11.0, 2.8, 5.4, M.sandstone, M.marble);
+  addChhatri(cx - 6.2, y, cz + 11.0, 1.5, 3.2, M.sandstone, M.marble);
+  addChhatri(cx + 6.2, y, cz + 11.0, 1.5, 3.2, M.sandstone, M.marble);
+  // Saffron flag fluttering above the central Rajwada spire
+  addMesh(new THREE.CylinderGeometry(.07, .07, 5.2, 6), M.steel, cx, y + 8.2, cz + 11.0, 0, 0, 0, false);
+  const fl = addMesh(new THREE.PlaneGeometry(3.0, 1.8), M.saffron, cx + 1.5, y + 9.9, cz + 11.0, 0, 0, 0, false);
+  FLAGS.push(fl);
+  // Front Royal Gardens + Circular Tiered Marble Fountain + Devi Ahilya Bai Holkar Statue!
+  gb('grass').box(cx - 32, .15, cz - 9, cx - 10, .35, cz + 1, 4, 1, 'nsewt');
+  gb('grass').box(cx + 10, .15, cz - 9, cx + 32, .35, cz + 1, 4, 1, 'nsewt');
+  // Tiered Royal Fountain in front of gate
+  addMesh(new THREE.CylinderGeometry(4.4, 4.7, .65, 20), M.marble, cx, .48, cz - 3.6);
+  addMesh(new THREE.CircleGeometry(4.0, 20), M.water, cx, .82, cz - 3.6, -Math.PI / 2, 0, 0, false);
+  addMesh(new THREE.CylinderGeometry(.45, .65, 2.2, 12), M.marble, cx, 1.5, cz - 3.6);
+  addMesh(new THREE.CylinderGeometry(1.7, .7, .45, 16), M.marble, cx, 2.4, cz - 3.6);
+  // Devi Ahilya Bai Holkar Statue on stepped octagonal marble pedestal
+  addBoxCol(cx - 2.4, cz - 14.8, cx + 2.4, cz - 10.0);
+  const sz = cz - 12.4;
+  addMesh(new THREE.CylinderGeometry(2.8, 3.2, .55, 8), M.sandstone, cx, .42, sz);
+  addMesh(new THREE.CylinderGeometry(2.1, 2.4, .65, 8), M.marble, cx, 1.0, sz);
+  addMesh(new THREE.CylinderGeometry(1.4, 1.6, 2.2, 8), M.marble, cx, 2.4, sz);
+  addMesh(new THREE.CylinderGeometry(1.65, 1.45, .30, 8), M.sandstone, cx, 3.65, sz);
+  // Sculpted bronze statue silhouette (draped royal saree base, torso, head, crown/halo)
+  addMesh(new THREE.CylinderGeometry(.48, .92, 1.35, 12), M.bronze, cx, 4.45, sz);
+  addMesh(new THREE.CapsuleGeometry(.36, .65, 4, 10), M.bronze, cx, 5.45, sz);
+  addMesh(new THREE.SphereGeometry(.28, 12, 10), M.bronze, cx, 6.12, sz);
+  addMesh(new THREE.TorusGeometry(.38, .05, 6, 16), M.gold, cx, 6.15, sz - .12);
 }
+
 function buildPark(cx, cz, r){
   const g = new THREE.Mesh(new THREE.CircleGeometry(r, 24), M.grass); g.rotation.x = -Math.PI / 2; g.position.set(cx, .16, cz); g.receiveShadow = true; scene.add(g);
   const pond = new THREE.Mesh(new THREE.CircleGeometry(r * .3, 24), M.water); pond.rotation.x = -Math.PI / 2; pond.position.set(cx, .2, cz); scene.add(pond);
   for (let k = 0; k < 26; k++){ const a = R() * 6.28, d = rr(r * .38, r * .88); treesPos.push([cx + Math.cos(a) * d, cz + Math.sin(a) * d, rr(.9, 1.4)]); }
   MAPDRAW.areas.push([cx - r, cz - r, cx + r, cz + r, '#3f6a2a', r]);
 }
-function buildTemple(cx, cz){
-  gb('plaza').flat(cx - 22, cz - 22, cx + 22, cz + 22, .16, 4);
-  gb('rwStone').box(cx - 11, .15, cz - 11, cx + 11, 1.6, cz + 11, 4.3, 9.6, 'nsewt'); addBoxCol(cx - 11, cz - 11, cx + 11, cz + 11).h = 22;
-  gb('temple').box(cx - 5, 1.6, cz - 5, cx + 5, 8, cz + 5, 4, 4, 'nsew');
-  [[0, 0, 5.2, 13], [-5, -5, 2, 5], [5, -5, 2, 5], [-5, 5, 2, 5], [5, 5, 2, 5]].forEach(([dx, dz, r, h]) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(.2, r, h, 8, 4), M.temple); m.position.set(cx + dx, 8 + h / 2, cz + dz); m.castShadow = true; scene.add(m);
-    const kal = new THREE.Mesh(new THREE.SphereGeometry(r * .18 + .2, 8, 6), M.bronze); kal.position.set(cx + dx, 8 + h + .2, cz + dz); scene.add(kal);
-  });
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 4, 5), M.steel); pole.position.set(cx, 23, cz); scene.add(pole);
-  const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.3), M.saffron); flag.position.set(cx + 1.1, 24.3, cz); scene.add(flag); FLAGS.push(flag);
+
+// ============================== 2. LAL BAGH PALACE & GARDENS ==============================
+function buildLalBagh(cx, cz, r){
+  buildPark(cx, cz, r);
+  // Neoclassical European Italianate Holkar Palace set inside Lal Bagh Gardens
+  const pz = cz + 6;
+  addBoxCol(cx - 17, pz - 7, cx + 17, pz + 7).h = 15;
+  gb('sandstone').box(cx - 17, .16, pz - 6.5, cx + 17, 9.6, pz + 6.5, 6, 5, 'nsewt');
+  gb('marble').box(cx - 17.4, 9.6, pz - 6.9, cx + 17.4, 10.2, pz + 6.9, 6, 1, 'nsewt');
+  // Grand Corinthian-columned front portico + triangular classical pediment!
+  gb('marble').box(cx - 7.5, .16, pz - 11.2, cx + 7.5, .9, pz - 6.4, 4, 1, 'nsewt');
+  for (let i = -3; i <= 3; i++){
+    if (i === 0) continue;
+    addMesh(new THREE.CylinderGeometry(.32, .38, 8.6, 10), M.marble, cx + i * 2.1, 5.2, pz - 10.4);
+  }
+  gb('marble').box(cx - 7.8, 9.4, pz - 11.2, cx + 7.8, 10.3, pz - 6.4, 4, 1, 'nsewt');
+  // Triangular classical pediment roof
+  const ped = new THREE.Shape(); ped.moveTo(-7.8, 0); ped.lineTo(7.8, 0); ped.lineTo(0, 3.2); ped.closePath();
+  const pedG = new THREE.ExtrudeGeometry(ped, { depth: 4.8, bevelEnabled: false });
+  addMesh(pedG, M.sandstone, cx, 10.3, pz - 11.2);
+  // Central neoclassical dome cupola on drum
+  addMesh(new THREE.CylinderGeometry(4.0, 4.2, 2.4, 16), M.marble, cx, 11.4, pz);
+  addMesh(new THREE.SphereGeometry(3.9, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.sandstone, cx, 12.6, pz);
+  addMesh(new THREE.ConeGeometry(.25, 2.0, 8), M.gold, cx, 17.4, pz);
+  // Iconic Buckingham-inspired black-and-gold front entrance gates!
+  for (const sx of [-1, 1]){
+    addMesh(new THREE.BoxGeometry(1.1, 4.8, 1.1), M.marble, cx + sx * 5.2, 2.5, pz - 17.5);
+    addMesh(new THREE.SphereGeometry(.52, 8, 6), M.gold, cx + sx * 5.2, 5.25, pz - 17.5);
+  }
+  addMesh(new THREE.BoxGeometry(9.4, .22, .16), M.gold, cx, 4.4, pz - 17.5);
 }
-const FLAGS = [];
+
+// ============================== 3. KHAJRANA GANESH MANDIR (NAGARA SHIKHARA) ==============================
+function buildKhajranaTemple(cx, cz){
+  gb('plaza').flat(cx - 24, cz - 24, cx + 24, cz + 24, .16, 4);
+  // Stepped marble Jagati plinth + grand staircase
+  gb('marble').box(cx - 13, .15, cz - 13, cx + 13, 2.0, cz + 13, 4, 2, 'nsewt');
+  for (let s = 0; s < 5; s++) gb('marble').box(cx - 4.5, .15 + s * .36, cz - 16.5 + s * .7, cx + 4.5, .52 + s * .36, cz - 13, 4, 1, 'nsewt');
+  addBoxCol(cx - 13, cz - 13, cx + 13, cz + 13).h = 26;
+  // Garbhagriha (main sanctum) with carved sandstone/marble walls
+  gb('temple').box(cx - 6.2, 2.0, cz - 2.5, cx + 6.2, 9.6, cz + 9.5, 4, 4, 'nsew');
+  gb('marble').box(cx - 6.7, 9.5, cz - 3.0, cx + 6.7, 10.1, cz + 10.0, 4, 1, 'nsewt');
+  // Curved parabolic Nagara Shikhara + 8 Urushringa miniature spires + ribbed Amalaka + golden Kalasha!
+  const sx = cx, sz = cz + 3.5;
+  addMesh(shikharaGeo(5.6, 15.5, 16), M.temple, sx, 10.0, sz);
+  // Ribbed Amalaka disc + golden Kalasha
+  addMesh(new THREE.TorusGeometry(1.15, .42, 8, 16), M.sandstone, sx, 25.5, sz, Math.PI / 2);
+  addMesh(new THREE.SphereGeometry(.72, 10, 8), M.gold, sx, 26.3, sz);
+  addMesh(new THREE.ConeGeometry(.32, 1.4, 8), M.gold, sx, 27.4, sz);
+  // 8 Clustered Urushringa subsidiary spires around the main Shikhara
+  for (let i = 0; i < 8; i++){
+    const a = i * (Math.PI / 4), rad = i % 2 === 0 ? 4.8 : 5.4, h = i % 2 === 0 ? 7.5 : 5.5;
+    addMesh(shikharaGeo(1.75, h, 10), M.temple, sx + Math.cos(a) * rad, 10.0, sz + Math.sin(a) * rad);
+    addMesh(new THREE.SphereGeometry(.32, 8, 6), M.gold, sx + Math.cos(a) * rad, 10.0 + h + .25, sz + Math.sin(a) * rad);
+  }
+  // Pillared Sabha Mandapa (front pavilion with 12 marble columns & stepped pyramidal Samvarana roof)
+  for (const mx of [-5.2, -1.8, 1.8, 5.2]) for (const mz of [-11.2, -7.2, -3.5]){
+    addMesh(new THREE.CylinderGeometry(.28, .34, 6.2, 8), M.marble, cx + mx, 5.1, cz + mz);
+  }
+  for (let t = 0; t < 5; t++){
+    const hw = 6.0 - t * 1.05, hd = 4.5 - t * .78;
+    gb('marble').box(cx - hw, 8.2 + t * 1.15, cz - 7.3 - hd, cx + hw, 9.35 + t * 1.15, cz - 7.3 + hd, 4, 2, 'nsewt');
+  }
+  addMesh(new THREE.SphereGeometry(.55, 10, 8), M.gold, cx, 14.3, cz - 7.3);
+  // Ornate Entrance Torana Archway
+  for (const tx of [-4.2, 4.2]) addMesh(new THREE.BoxGeometry(.9, 6.2, .9), M.terracotta, cx + tx, 3.2, cz - 17.8);
+  addMesh(new THREE.BoxGeometry(10.0, 1.1, 1.1), M.saffron, cx, 6.6, cz - 17.8);
+  // Fluttering saffron Dhwaja flag
+  addMesh(new THREE.CylinderGeometry(.07, .07, 4.8, 6), M.steel, sx, 29.8, sz, 0, 0, 0, false);
+  FLAGS.push(addMesh(new THREE.PlaneGeometry(2.6, 1.5), M.saffron, sx + 1.3, 31.3, sz, 0, 0, 0, false));
+}
+
+// ============================== 4. ANNAPURNA MANDIR (4 ELEPHANTS + DRAVIDIAN GOPURAM!) ==============================
+function addElephant(x, y, z, ry){
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry;
+  const W = M.marble, S = M.saffron, G = M.gold;
+  const add = (geo, mat, px, py, pz, rx = 0, ry2 = 0, rz = 0) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); if (rx || ry2 || rz) m.rotation.set(rx, ry2, rz);
+    m.castShadow = true; m.receiveShadow = true; g.add(m);
+  };
+  // Rounded elephant body + saffron ceremonial caparison blanket
+  add(new THREE.CapsuleGeometry(.92, 1.55, 6, 12), W, 0, 2.05, 0, Math.PI / 2);
+  add(new THREE.CylinderGeometry(.97, .97, 1.2, 12, 1, false, -Math.PI * .65, Math.PI * 1.3), S, 0, 2.12, -.05, Math.PI / 2);
+  // 4 Pillar legs
+  for (const [lx, lz] of [[-.52, .72], [.52, .72], [-.52, -.72], [.52, -.72]]) add(new THREE.CylinderGeometry(.28, .34, 1.65, 8), W, lx, .82, lz);
+  // Sculpted head + forehead crown + flared ears
+  add(new THREE.SphereGeometry(.78, 12, 10), W, 0, 2.45, 1.32);
+  add(new THREE.ConeGeometry(.24, .55, 8), G, 0, 3.22, 1.38);
+  for (const sx of [-1, 1]){
+    add(new THREE.SphereGeometry(.55, 8, 6), W, sx * .78, 2.48, 1.10, 0, sx * .35, 0);
+    // Curved ivory tusks
+    add(new THREE.ConeGeometry(.10, 1.05, 8), M.white, sx * .34, 2.02, 2.05, 1.05, sx * .15, 0);
+  }
+  // Sweeping raised curved trunk (TubeGeometry!)
+  const trunk = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new V3(0, 2.25, 1.92), new V3(0, 1.65, 2.38), new V3(0, 1.32, 2.65), new V3(0, 1.72, 2.95)
+  ]), 12, .18, 8, false);
+  add(trunk, W, 0, 0, 0);
+  scene.add(g);
+}
+function buildAnnapurnaTemple(cx, cz){
+  gb('plaza').flat(cx - 25, cz - 25, cx + 25, cz + 25, .16, 4);
+  gb('marble').box(cx - 14, .15, cz - 14, cx + 14, 1.8, cz + 14, 4, 2, 'nsewt');
+  addBoxCol(cx - 14, cz - 14, cx + 14, cz + 14).h = 28;
+  // Iconic South-Indian Dravidian Gopuram Gateway Tower (5 colorful tapering tiers + barrel-vaulted Shala crown!)
+  const gx = cx, gz = cz - 11.5;
+  const gopMats = [M.sandstone, M.terracotta, M.saffron, M.sandstone, M.terracotta];
+  let gy = 1.8;
+  for (let t = 0; t < 5; t++){
+    const hw = 8.4 - t * 1.15, hd = 3.4 - t * .38, th = 3.4 - t * .25;
+    addMesh(new THREE.BoxGeometry(hw * 2, th, hd * 2), gopMats[t], gx, gy + th / 2, gz);
+    // Decorative white cornice + miniature kudu roof pavilions along each tier
+    addMesh(new THREE.BoxGeometry(hw * 2 + .5, .36, hd * 2 + .5), M.marble, gx, gy + th + .15, gz);
+    gy += th + .35;
+  }
+  // Barrel-vaulted Shala crown on top of Gopuram + row of 5 golden Kalashas!
+  addMesh(new THREE.CylinderGeometry(1.75, 1.75, 6.2, 12, 1, false, 0, Math.PI), M.saffron, gx, gy, gz, 0, 0, Math.PI / 2);
+  for (let k = -2; k <= 2; k++) addMesh(new THREE.SphereGeometry(.38, 8, 6), M.gold, gx + k * 1.35, gy + 2.05, gz);
+  // Four Iconic Life-Size White Elephants flanking the Annapurna Mandir entrance portico!
+  addElephant(cx - 6.8, 1.8, cz - 15.8, Math.PI);
+  addElephant(cx - 2.6, 1.8, cz - 15.8, Math.PI);
+  addElephant(cx + 2.6, 1.8, cz - 15.8, Math.PI);
+  addElephant(cx + 6.8, 1.8, cz - 15.8, Math.PI);
+  // Main white-and-saffron temple sanctum + Shikhara behind the Gopuram
+  gb('marble').box(cx - 7.5, 1.8, cz - 2.0, cx + 7.5, 9.4, cz + 11.0, 4, 4, 'nsewt');
+  addMesh(shikharaGeo(5.2, 13.5, 14), M.marble, cx, 9.4, cz + 4.5);
+  addMesh(new THREE.SphereGeometry(.7, 10, 8), M.gold, cx, 23.4, cz + 4.5);
+  addMesh(new THREE.CylinderGeometry(.07, .07, 4.5, 6), M.steel, cx, 26.2, cz + 4.5, 0, 0, 0, false);
+  FLAGS.push(addMesh(new THREE.PlaneGeometry(2.4, 1.4), M.saffron, cx + 1.2, 27.6, cz + 4.5, 0, 0, 0, false));
+}
+
+// ============================== 5. VIJAY NAGAR GLASS SKYLINE (SCULPTURAL TOWERS) ==============================
 function buildTowers(cx, cz){
-  building(cx - 24, cz - 24, cx - 2, cz - 2, 62, 's', 'glass');
-  building(cx + 4, cz - 22, cx + 26, cz + 2, 48, 'w', 'glass');
-  building(cx - 22, cz + 4, cx + 2, cz + 26, 42, 'n', 'glass');
+  // Tower 1: Flagship tapered finned skyscraper with glowing spire
+  building(cx - 24, cz - 24, cx - 2, cz - 2, 64, 's', 'glass');
+  // Tower 2: Sleek elliptical/cylindrical curved glass corporate tower!
+  const t2x = cx + 15, t2z = cz - 10;
+  addBoxCol(t2x - 10, t2z - 10, t2x + 10, t2z + 10).h = 54;
+  addMesh(new THREE.CylinderGeometry(9.6, 10.6, 46, 20), M.glass, t2x, 23, t2z);
+  for (let y = 8; y <= 44; y += 9) addMesh(new THREE.TorusGeometry(10.2 - y * .02, .24, 6, 24), M.steel, t2x, y, t2z, Math.PI / 2);
+  addMesh(new THREE.CylinderGeometry(7.2, 8.8, 7.5, 20), M.mallGlass, t2x, 49.5, t2z);
+  addMesh(new THREE.CylinderGeometry(.18, .35, 11, 8), M.steel, t2x, 58.5, t2z);
+  // Tower 3: Terraced contemporary IT tower
+  building(cx - 22, cz + 4, cx + 2, cz + 26, 44, 'n', 'glass');
 }
+
+// ============================== 6. C21 / MALHAR MEGA MALL (CURVED GLASS ROTUNDA) ==============================
 function buildMall(cx, cz){
-  building(cx - 18, cz - 14, cx + 18, cz + 14, 22, 'w', 'glass');
-  gb('sign').vquad(cx - 18.2, cz + 10, cx - 18.2, cz - 10, 14, 19, signUV(10));
+  addBoxCol(cx - 20, cz - 16, cx + 19, cz + 16).h = 26;
+  gb('plaza').flat(cx - 26, cz - 20, cx + 24, cz + 20, .16, 4);
+  // Twin modern commercial wings
+  gb('glass').box(cx - 14, 0, cz - 15, cx + 18, 20, cz + 15, 6, 8, 'nsew');
+  gb('roof').box(cx - 14.3, 20, cz - 15.3, cx + 18.3, 20.6, cz + 15.3, 8, 8, 'nsewt');
+  gb('steelp').box(cx - 14.4, 19.6, cz - 15.4, cx + 18.4, 21.0, cz + 15.4, 2, 2, 'nsew');
+  // Dramatic curved cylindrical Glass Atrium Rotunda facing AB Road (-X)!
+  addMesh(new THREE.CylinderGeometry(11.2, 11.6, 22.5, 24), M.mallGlass, cx - 12.5, 11.25, cz);
+  for (const ry of [5.5, 11.2, 16.8, 22.4]) addMesh(new THREE.TorusGeometry(11.55, .34, 8, 24), M.steel, cx - 12.5, ry, cz, Math.PI / 2);
+  // Glass skylight dome atop the atrium
+  addMesh(new THREE.SphereGeometry(9.6, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.mallGlass, cx - 12.5, 22.5, cz);
+  // Cantilevered entrance canopy
+  addMesh(new THREE.CylinderGeometry(8.5, 8.5, .45, 20), M.steel, cx - 17.5, 4.8, cz);
+  // Bold illuminated "C21 MALL" rooftop & entrance signage facing AB Road!
+  addMesh(new THREE.BoxGeometry(.4, 4.6, 17.5), M.c21Sign, cx - 23.6, 21.2, cz);
 }
+
+// ============================== 7. 56 DUKAN WELCOME ARCHWAY ==============================
+function build56Arch(cx, cz, ry){
+  const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = ry;
+  for (const sx of [-1, 1]){
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(.38, .48, 7.6, 10), M.sandstone); p.position.set(sx * 9.2, 3.8, 0); p.castShadow = true; g.add(p);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(.55, 8, 6), M.gold); cap.position.set(sx * 9.2, 7.9, 0); g.add(cap);
+  }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(19.2, 2.3, .55), M.arch56Sign); beam.position.set(0, 7.4, 0); beam.castShadow = true; g.add(beam);
+  scene.add(g);
+}
+
+// ============================== 8. DEVI AHILYA BAI HOLKAR AIRPORT (TERMINAL + ATC + 3D AIRLINER) ==============================
 function buildAirport(cx, cz){
-  gb('asphalt').flat(cx - 42, cz - 95, cx - 22, cz + 35, .17, 10);
-  for (let z = cz - 85; z < cz + 25; z += 14) gb('mark').flat(cx - 33, z, cx - 31, z + 7, .2);
-  building(cx - 14, cz - 30, cx + 16, cz + 8, 12, 'e', 'glass');
+  // Runway + threshold piano-key markings + centerline
+  gb('asphalt').flat(cx - 46, cz - 95, cx - 20, cz + 38, .17, 10);
+  for (let z = cz - 85; z < cz + 28; z += 14) gb('mark').flat(cx - 34, z, cx - 32, z + 7, .20);
+  for (let x = cx - 44; x <= cx - 22; x += 3.2){
+    gb('mark').flat(x, cz - 92, x + 1.4, cz - 84, .20);
+    gb('mark').flat(x, cz + 28, x + 1.4, cz + 36, .20);
+  }
+  // Modern Wave-Roof Glass Terminal Building
+  addBoxCol(cx - 14, cz - 30, cx + 16, cz + 8).h = 15;
+  gb('glass').box(cx - 14, 0, cz - 30, cx + 16, 10.5, cz + 8, 6, 6, 'nsew');
+  // Sculpted arched wave-roof canopy spanning the terminal
+  for (let rz = cz - 28; rz <= cz + 6; rz += 6.8){
+    addMesh(new THREE.CylinderGeometry(16.5, 16.5, 6.4, 16, 1, false, -Math.PI * .35, Math.PI * .7), M.white, cx + 1, 2.8, rz, Math.PI / 2, 0, 0);
+  }
+  // 2 Boarding Aerobridges reaching toward apron
+  for (const az of [cz - 18, cz - 4]) addMesh(new THREE.BoxGeometry(10, 2.2, 2.4), M.steel, cx - 18, 4.5, az);
+  // Iconic Airport ATC Control Tower (tapered shaft + 360-degree angled glass cab + radar dome)
+  const tx = cx + 18, tz = cz - 34;
+  addBoxCol(tx - 4, tz - 4, tx + 4, tz + 4).h = 34;
+  addMesh(new THREE.CylinderGeometry(2.3, 3.6, 22, 12), M.white, tx, 11, tz);
+  addMesh(new THREE.CylinderGeometry(4.8, 3.4, 3.8, 12), M.mallGlass, tx, 23.8, tz);
+  addMesh(new THREE.CylinderGeometry(5.3, 4.8, .7, 12), M.steel, tx, 26.0, tz);
+  addMesh(new THREE.SphereGeometry(1.5, 12, 8), M.white, tx, 27.6, tz);
+  // Sculpted 3D Commercial Airliner parked on the apron!
+  const px = cx - 29, pz = cz - 14;
+  const jet = new THREE.Group(); jet.position.set(px, 2.4, pz);
+  const addJ = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (rx || ry || rz) m.rotation.set(rx, ry, rz); m.castShadow = true; jet.add(m); };
+  addJ(new THREE.CylinderGeometry(1.65, 1.65, 22, 16), M.white, 0, 0, 0, Math.PI / 2); // fuselage
+  addJ(new THREE.SphereGeometry(1.65, 14, 10), M.white, 0, 0, 11); // nose cone
+  addJ(new THREE.ConeGeometry(1.65, 6.2, 14), M.white, 0, .25, -14.1, -Math.PI / 2); // tail cone
+  // Swept main wings + winglets + twin under-wing turbofan engine pods
+  for (const s of [-1, 1]){
+    addJ(new THREE.BoxGeometry(11.5, .28, 3.6), M.steel, s * 6.2, -.4, -.5, 0, -s * .34, 0);
+    addJ(new THREE.BoxGeometry(.25, 1.4, 1.2), M.saffron, s * 11.4, .2, -2.5, 0, 0, s * .25);
+    addJ(new THREE.CylinderGeometry(.72, .65, 3.2, 12), M.steel, s * 4.4, -1.15, .6, Math.PI / 2);
+    addJ(new THREE.BoxGeometry(4.2, .18, 1.6), M.steel, s * 2.4, .4, -13.8, 0, -s * .32, 0); // tailplane
+  }
+  addJ(new THREE.BoxGeometry(.32, 4.6, 3.4), M.saffron, 0, 2.6, -13.5, -.35, 0, 0); // saffron vertical tailfin
+  scene.add(jet);
 }
 
 // instanced props: lamps, trees, water tanks, night glow pools, string lights
@@ -592,18 +998,65 @@ function buildInstancedProps(){
   const head = new THREE.InstancedMesh(boxG(.5, .14, .9), headM, lampsPos.length);
   lampsPos.forEach(([x, z, dx, dz], i) => { const ry = Math.atan2(dx, dz); d.position.set(x, .15, z); d.rotation.set(0, ry, 0); d.scale.set(1, 1, 1); d.updateMatrix(); pole.setMatrixAt(i, d.matrix); d.position.set(x + dx * 1.5, 6.95, z + dz * 1.5); d.updateMatrix(); head.setMatrixAt(i, d.matrix); glowSpots.push([x + dx * 2.2, z + dz * 2.2, 9, 0xffd28a]); });
   pole.castShadow = true; pole.frustumCulled = head.frustumCulled = false; scene.add(pole); scene.add(head); LAMP_HEADS.mesh = head;
-  // trees (neem)
-  const trunkG = new THREE.CylinderGeometry(.22, .32, 3.2, 6); trunkG.translate(0, 1.6, 0);
-  const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 1 }), treesPos.length);
-  const folG = new THREE.IcosahedronGeometry(2.6, 1); folG.translate(0, 4.4, 0); folG.scale(1, .85, 1);
-  const fol = new THREE.InstancedMesh(folG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .95, flatShading: true }), treesPos.length);
+  // trees (lush multi-branching Indori neem trees with organic clustered crowns!)
+  const tMain = new THREE.CylinderGeometry(.20, .34, 3.4, 7); tMain.translate(0, 1.7, 0);
+  const tBr1 = new THREE.CylinderGeometry(.10, .16, 1.8, 6); tBr1.rotateZ(.52); tBr1.translate(.55, 3.2, .2);
+  const tBr2 = new THREE.CylinderGeometry(.09, .15, 1.7, 6); tBr2.rotateZ(-.48); tBr2.rotateY(2.1); tBr2.translate(-.48, 3.1, -.3);
+  const trunkG = mergeParts([{ g: tMain, c: 0x5c402c }, { g: tBr1, c: 0x523826 }, { g: tBr2, c: 0x523826 }]);
+  const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .98 }), treesPos.length);
+  const f1 = new THREE.IcosahedronGeometry(2.1, 1); f1.scale(1.15, .82, 1.05); f1.translate(0, 4.7, 0);
+  const f2 = new THREE.IcosahedronGeometry(1.65, 1); f2.scale(1.1, .78, 1.0); f2.translate(1.25, 4.2, .45);
+  const f3 = new THREE.IcosahedronGeometry(1.55, 1); f3.scale(1.0, .82, 1.15); f3.translate(-1.15, 4.3, -.55);
+  const f4 = new THREE.IcosahedronGeometry(1.4, 1); f4.scale(1.05, .85, 1.05); f4.translate(-.2, 5.5, .55);
+  const folG = mergeParts([{ g: f1, c: 0xffffff }, { g: f2, c: 0xe2f0dc }, { g: f3, c: 0xd2e4ca }, { g: f4, c: 0xf0f8ec }]);
+  const fol = new THREE.InstancedMesh(folG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, flatShading: true }), treesPos.length);
   const tc = new THREE.Color();
-  treesPos.forEach(([x, z, s], i) => { d.position.set(x, groundAt(x, z), z); d.rotation.set(0, R() * 6, 0); d.scale.set(s, s * rr(.9, 1.15), s); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix); fol.setMatrixAt(i, d.matrix); tc.setHSL(rr(.22, .3), rr(.35, .55), rr(.22, .32)); fol.setColorAt(i, tc); if (Math.abs(x) < 398 && Math.abs(z) < 398) circles.push({ x, z, r: .55 * s }); });
+  treesPos.forEach(([x, z, s], i) => { d.position.set(x, groundAt(x, z), z); d.rotation.set(0, R() * 6, 0); d.scale.set(s, s * rr(.9, 1.15), s); d.updateMatrix(); trunk.setMatrixAt(i, d.matrix); fol.setMatrixAt(i, d.matrix); tc.setHSL(rr(.23, .31), rr(.36, .54), rr(.24, .34)); fol.setColorAt(i, tc); if (Math.abs(x) < 398 && Math.abs(z) < 398) circles.push({ x, z, r: .55 * s }); });
   trunk.frustumCulled = fol.frustumCulled = false; trunk.castShadow = fol.castShadow = true; fol.receiveShadow = true; scene.add(trunk); scene.add(fol);
-  // water tanks (Sintex!)
-  const tank = new THREE.InstancedMesh(new THREE.CylinderGeometry(.75, .75, 1.5, 10), new THREE.MeshStandardMaterial({ color: 0x1d1d1d, roughness: .6 }), tanksPos.length);
-  tanksPos.forEach(([x, y, z], i) => { d.position.set(x, y + .75, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); tank.setMatrixAt(i, d.matrix); });
+  // sculpted ribbed Sintex water tanks (LatheGeometry with molded horizontal ribs & lid!)
+  const sintexPts = [
+    new THREE.Vector2(0, 0), new THREE.Vector2(.76, 0), new THREE.Vector2(.76, .28), new THREE.Vector2(.71, .34),
+    new THREE.Vector2(.76, .40), new THREE.Vector2(.76, .72), new THREE.Vector2(.71, .78), new THREE.Vector2(.76, .84),
+    new THREE.Vector2(.76, 1.18), new THREE.Vector2(.70, 1.28), new THREE.Vector2(.72, 1.38), new THREE.Vector2(.36, 1.44),
+    new THREE.Vector2(.36, 1.54), new THREE.Vector2(0, 1.54)
+  ];
+  const tank = new THREE.InstancedMesh(new THREE.LatheGeometry(sintexPts, 14), new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: .48, metalness: .12 }), tanksPos.length);
+  tanksPos.forEach(([x, y, z], i) => { d.position.set(x, y, z); d.rotation.set(0, 0, 0); d.scale.set(1, 1, 1); d.updateMatrix(); tank.setMatrixAt(i, d.matrix); });
   tank.castShadow = true; tank.frustumCulled = false; scene.add(tank);
+  // 3D Road Potholes (cracked-asphalt rim + dark gravel/tar cavity!)
+  if (POTHOLES.length){
+    const phC = cnv(128, 128, g => {
+      g.clearRect(0, 0, 128, 128);
+      // radial asphalt cracks around rim
+      g.strokeStyle = 'rgba(18,18,20,0.72)'; g.lineWidth = 2;
+      for (let i = 0; i < 11; i++){
+        const a = i * .58 + (i % 3) * .18;
+        g.beginPath(); g.moveTo(64 + Math.cos(a) * 32, 64 + Math.sin(a) * 28);
+        g.lineTo(64 + Math.cos(a + .12) * 58, 64 + Math.sin(a + .12) * 54); g.stroke();
+      }
+      // crumbled light-grey outer tar edge
+      const grOut = g.createRadialGradient(64, 64, 18, 64, 64, 52);
+      grOut.addColorStop(0, 'rgba(20,18,16,0.96)');
+      grOut.addColorStop(.55, 'rgba(42,38,34,0.92)');
+      grOut.addColorStop(.78, 'rgba(105,100,94,0.80)');
+      grOut.addColorStop(1, 'rgba(74,75,78,0)');
+      g.fillStyle = grOut; g.beginPath(); g.ellipse(64, 64, 52, 42, .25, 0, 7); g.fill();
+      // dark inner gravel cavity with pebbles
+      g.fillStyle = '#1b1815'; g.beginPath(); g.ellipse(64, 64, 34, 26, .25, 0, 7); g.fill();
+      for (let k = 0; k < 55; k++){
+        const a = Math.random() * 6.28, rr2 = Math.random() * 28;
+        g.fillStyle = Math.random() < .5 ? '#3a342e' : '#585048';
+        g.fillRect(64 + Math.cos(a) * rr2, 64 + Math.sin(a) * rr2 * .78, 2.6, 2.2);
+      }
+    });
+    const phMat = new THREE.MeshStandardMaterial({ map: tex(phC, false), transparent: true, roughness: .94, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const phMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.2, 2.2).rotateX(-Math.PI / 2), phMat, POTHOLES.length);
+    POTHOLES.forEach((p, i) => {
+      d.position.set(p.x, .028, p.z); d.rotation.set(0, p.rot, 0); d.scale.set(p.r, 1, p.r * .86); d.updateMatrix();
+      phMesh.setMatrixAt(i, d.matrix);
+    });
+    phMesh.receiveShadow = true; phMesh.frustumCulled = false; scene.add(phMesh);
+  }
   // night light pools on the ground
   const gm = new THREE.MeshBasicMaterial({ map: glowT, color: 0xffd8a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const gl = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), gm, glowSpots.length);
@@ -616,13 +1069,4 @@ function buildInstancedProps(){
   const cols = [0xff5252, 0xffd740, 0x69f0ae, 0x40c4ff, 0xff80ab];
   bulbs.forEach(([x, y, z, k], i) => { d.position.set(x, y, z); d.scale.set(1, 1, 1); d.updateMatrix(); sl.setMatrixAt(i, d.matrix); sl.setColorAt(i, tc.set(cols[k % 5])); });
   sl.frustumCulled = false; scene.add(sl); SLIGHTS.mat = sm;
-  // flag on Rajwada
-  const rcx = RAJ.cx, rcz = RAJ.cz;
-  const fp = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, 5, 5), M.steel); fp.position.set(rcx, RAJ.top + 2.5, rcz + 11); scene.add(fp);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), M.saffron); fl.position.set(rcx + 1.3, RAJ.top + 4.1, rcz + 11); scene.add(fl); FLAGS.push(fl);
-  // chhatris on Rajwada wings
-  for (const dx of [-26, 26]){ const base = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 3, 8), M.rwStone); base.position.set(rcx + dx, 9.8, rcz + 12); const dome = new THREE.Mesh(new THREE.SphereGeometry(2.3, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), M.rwStone); dome.position.set(base.position.x, 11.3, rcz + 12); base.castShadow = dome.castShadow = true; scene.add(base); scene.add(dome); }
-  // statue (Devi Ahilya)
-  const st = new THREE.Mesh(new THREE.CapsuleGeometry(.55, 1.5, 4, 8), M.bronze); st.position.set(rcx, 4.3, rcz - 12.4); st.castShadow = true; scene.add(st);
-  const sh = new THREE.Mesh(new THREE.SphereGeometry(.38, 10, 8), M.bronze); sh.position.set(rcx, 5.6, rcz - 12.4); scene.add(sh);
 }

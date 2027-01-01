@@ -118,29 +118,37 @@ const CLOTH = [0xe53935, 0xfdd835, 0x43a047, 0x1e88e5, 0xfb8c00, 0x8e24aa, 0xf06
 const PANTS = [0x1f2a38, 0x2c3e50, 0x3e352f, 0x4a5568, 0x263238, 0x5d4037, 0x1a237e, 0x37474f];
 const SKIN = [0x8d5524, 0xa86b3c, 0xc68642, 0x764522];
 function buildPeds(){
-  const mat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 });
-  // torso (shirt + collar) pivoted at hip (y=0.84)
+  const mat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76 });
+  // sculpted anatomical torso (tapered chest/shoulders + waist/belt) pivoted at hip (y=0.84)
+  const chestG = new THREE.CylinderGeometry(.20, .155, .52, 10); chestG.scale(1.12, 1, .62);
+  const waistG = new THREE.CylinderGeometry(.16, .17, .10, 10); waistG.scale(1.08, 1, .65);
   const torsoG = mergeParts([
-    { g: at(boxG(.42, .54, .22), 0, .28, 0), c: 0xffffff },
-    { g: at(boxG(.44, .08, .23), 0, .02, 0), c: 0x333333 }
+    { g: at(chestG, 0, .29, 0), c: 0xffffff },
+    { g: at(waistG, 0, .03, 0), c: 0x2a2a2e }
   ]);
-  // head + neck + hair + subtle eyes (skin tinted via instanceColor)
+  // sculpted head + neck + styled hair + subtle eyes (skin tinted via instanceColor)
+  const skullG = new THREE.SphereGeometry(.134, 12, 10); skullG.scale(.92, 1.08, .96);
+  const hairG = new THREE.SphereGeometry(.142, 12, 8, 0, Math.PI * 2, 0, Math.PI * .58); hairG.scale(.96, 1.05, 1.0);
   const headG = mergeParts([
-    { g: at(new THREE.CylinderGeometry(.06, .07, .12, 6), 0, .04, 0), c: 0xffffff },
-    { g: at(new THREE.SphereGeometry(.14, 10, 8), 0, .2, 0), c: 0xffffff },
-    { g: at(new THREE.SphereGeometry(.148, 10, 6, 0, Math.PI * 2, 0, Math.PI * .58), 0, .22, -.01), c: 0x221a14 },
-    { g: at(boxG(.035, .025, .03), .05, .21, .125), c: 0x141414 },
-    { g: at(boxG(.035, .025, .03), -.05, .21, .125), c: 0x141414 }
+    { g: at(new THREE.CylinderGeometry(.056, .066, .11, 8), 0, .04, 0), c: 0xffffff },
+    { g: at(skullG, 0, .20, 0), c: 0xffffff },
+    { g: at(hairG, 0, .22, -.012), c: 0x1e1611 },
+    { g: at(boxG(.032, .022, .026), .046, .21, .122), c: 0x141414 },
+    { g: at(boxG(.032, .022, .026), -.046, .21, .122), c: 0x141414 }
   ]);
-  // legs pivoted at hip (0,0,0 -> down to -0.84)
+  // tapered anatomical legs + sculpted rounded shoes pivoted at hip
+  const shoeG = new THREE.CapsuleGeometry(.052, .12, 4, 8); shoeG.rotateX(Math.PI / 2);
   const legG = mergeParts([
-    { g: at(boxG(.15, .74, .16), 0, -.37, 0), c: 0xffffff },
-    { g: at(boxG(.15, .10, .23), 0, -.79, .04), c: 0x1e1e1e }
+    { g: at(new THREE.CylinderGeometry(.082, .065, .38, 8), 0, -.19, 0), c: 0xffffff },
+    { g: at(new THREE.CylinderGeometry(.065, .050, .38, 8), 0, -.56, 0), c: 0xffffff },
+    { g: at(shoeG, 0, -.79, .045), c: 0x222428 }
   ]);
-  // arms pivoted at shoulder (0,0,0 -> down to -0.58)
+  // rounded shoulder + tapered sleeve + forearm + hand pivoted at shoulder
   const armG = mergeParts([
-    { g: at(boxG(.12, .26, .13), 0, -.13, 0), c: 0xffffff },
-    { g: at(boxG(.10, .30, .11), 0, -.41, 0), c: 0xb07546 }
+    { g: at(new THREE.SphereGeometry(.066, 8, 6), 0, -.01, 0), c: 0xffffff },
+    { g: at(new THREE.CylinderGeometry(.060, .050, .25, 8), 0, -.14, 0), c: 0xffffff },
+    { g: at(new THREE.CylinderGeometry(.046, .038, .26, 8), 0, -.39, 0), c: 0xb07546 },
+    { g: at(new THREE.SphereGeometry(.042, 6, 6), 0, -.53, .01), c: 0xb07546 }
   ]);
   pedTorso = new THREE.InstancedMesh(torsoG, mat(), PED_N);
   pedHead = new THREE.InstancedMesh(headG, mat(), PED_N);
@@ -428,16 +436,60 @@ function meleeHitPeds(px, pz, th, type, onEvt){
   return true;
 }
 
-// ============================== COWS ==============================
+// ============================== COWS (SCULPTED 3D INDIAN ZEBU / DESI COWS) ==============================
 const COWS = [], COW_N = LOWQ ? 8 : 13; let cowMesh, cowMsgCd = 0;
 function buildCows(){
-  const W = 0xece6da, B = 0x3b3b3b, parts = [];
-  parts.push({ g: at(boxG(.8, .75, 1.7), 0, 1.05, 0), c: W }, { g: at(boxG(.5, .3, .6), 0, 1.5, .45), c: W }, { g: at(boxG(.42, .48, .62), 0, 1.25, 1.12), c: W }, { g: at(boxG(.3, .22, .2), 0, 1.1, 1.45), c: 0xd9a8a0 });
-  parts.push({ g: at(boxG(.06, .3, .06), .14, 1.6, 1.0), c: B }, { g: at(boxG(.06, .3, .06), -.14, 1.6, 1.0), c: B }, { g: at(boxG(.3, .08, .1), .3, 1.38, 1.05), c: W }, { g: at(boxG(.3, .08, .1), -.3, 1.38, 1.05), c: W });
-  for (const [x, z] of [[.28, .62], [-.28, .62], [.28, -.62], [-.28, -.62]]) parts.push({ g: at(boxG(.16, .72, .16), x, .36, z), c: W });
-  parts.push({ g: at(boxG(.06, .7, .06), 0, .95, -.88), c: B }, { g: at(boxG(.5, .2, .5), .1, 1.2, -.2), c: 0x8d6e63 });
-  cowMesh = new THREE.InstancedMesh(mergeParts(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }), COW_N); cowMesh.castShadow = true; cowMesh.frustumCulled = false; scene.add(cowMesh);
-  for (let i = 0; i < COW_N; i++){ const c = { x: 0, z: 0, y: 0, th: 0, r: 1.05, ok: false, t: 0, walk: rr(1.0, 1.8, Math.random), ph: Math.random() * 6, hit: 0, phase: 'walk', vx: 0, vy: 0, vz: 0, wp: 0, wy: 0, wr: 0, pitch: 0, roll: 0 }; COWS.push(c); }
+  const W = 0xffffff, P = 0xd9a296, B = 0x2a2420, H = 0x3b3530, parts = [];
+  // Rounded barrel torso + hindquarters + iconic Indian Zebu shoulder hump & hanging dewlap
+  const bodyG = new THREE.CapsuleGeometry(.42, 1.02, 6, 12); bodyG.rotateX(Math.PI / 2); bodyG.scale(.92, 1.0, 1.0);
+  parts.push({ g: at(bodyG, 0, 1.06, 0), c: W });
+  const humpG = new THREE.SphereGeometry(.28, 10, 8); humpG.scale(.85, 1.05, 1.15);
+  parts.push({ g: at(humpG, 0, 1.44, .44), c: W }); // Zebu hump
+  const neckG = new THREE.CylinderGeometry(.22, .30, .58, 10); neckG.rotateX(.58);
+  parts.push({ g: at(neckG, 0, 1.24, .82), c: W });
+  const dewlapG = new THREE.CapsuleGeometry(.09, .38, 4, 8); dewlapG.rotateX(.42);
+  parts.push({ g: at(dewlapG, 0, .94, .82), c: W }); // hanging dewlap
+  // Sculpted sloping bovine head + snout + warm pink muzzle + eyes
+  const headG = new THREE.CylinderGeometry(.13, .21, .50, 10); headG.rotateX(1.25);
+  parts.push({ g: at(headG, 0, 1.32, 1.18), c: W });
+  const muzG = new THREE.SphereGeometry(.14, 10, 8); muzG.scale(1.05, .85, .95);
+  parts.push({ g: at(muzG, 0, 1.20, 1.40), c: P });
+  for (const sx of [-1, 1]){
+    parts.push({ g: at(new THREE.SphereGeometry(.034, 6, 6), sx * .15, 1.37, 1.16), c: 0x111111 }); // eyes
+    // Droopy leaf-shaped Indian cow ears
+    const earG = new THREE.SphereGeometry(.13, 8, 6); earG.scale(1.3, .38, .65); earG.rotateZ(-sx * .45);
+    parts.push({ g: at(earG, sx * .26, 1.42, 1.04), c: W });
+    // Curved lyre-shaped horns via TubeGeometry
+    const horn = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new V3(sx * .11, 1.48, 1.04), new V3(sx * .22, 1.62, 1.02), new V3(sx * .20, 1.76, 1.08)
+    ]), 8, .028, 6, false);
+    parts.push({ g: horn, c: H });
+  }
+  // 4 Tapered anatomical legs with knee joints & dark hooves
+  for (const [x, z] of [[.24, .56], [-.24, .56], [.24, -.56], [-.24, -.56]]){
+    parts.push({ g: at(new THREE.CylinderGeometry(.11, .078, .44, 8), x, .68, z), c: W });
+    parts.push({ g: at(new THREE.CylinderGeometry(.075, .060, .40, 8), x, .28, z), c: W });
+    parts.push({ g: at(new THREE.CylinderGeometry(.064, .074, .10, 8), x, .05, z), c: B }); // hoof
+  }
+  // Curved hanging tail with dark hair tuft
+  const tail = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new V3(0, 1.24, -.86), new V3(0, 1.02, -.98), new V3(.03, .64, -1.00), new V3(.05, .44, -.98)
+  ]), 10, .026, 6, false);
+  parts.push({ g: tail, c: W });
+  parts.push({ g: at(new THREE.ConeGeometry(.055, .18, 6), .05, .36, -.98), c: B });
+  // Subtle organic brown patch on back/flank
+  const patchG = new THREE.SphereGeometry(.38, 10, 8); patchG.scale(.96, .75, 1.1);
+  parts.push({ g: at(patchG, .06, 1.14, -.16), c: 0x9e7a62 });
+  cowMesh = new THREE.InstancedMesh(mergeParts(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86 }), COW_N);
+  cowMesh.castShadow = true; cowMesh.receiveShadow = true; cowMesh.frustumCulled = false;
+  const cowCols = [0xf2ece2, 0xe8dfd0, 0xd8c3a8, 0xf6f3ee, 0xc8a484, 0x8d6e63, 0x5d4b42];
+  const cc = new THREE.Color();
+  for (let i = 0; i < COW_N; i++){
+    cowMesh.setColorAt(i, cc.set(cowCols[i % cowCols.length]));
+    const c = { x: 0, z: 0, y: 0, th: 0, r: 1.05, ok: false, t: 0, walk: rr(1.0, 1.8, Math.random), ph: Math.random() * 6, hit: 0, phase: 'walk', vx: 0, vy: 0, vz: 0, wp: 0, wy: 0, wr: 0, pitch: 0, roll: 0 };
+    COWS.push(c);
+  }
+  scene.add(cowMesh);
 }
 function stepCows(dt, car, playerSpeed, onCowHit){
   cowMsgCd -= dt; const d = stepPeds.d2 || (stepPeds.d2 = new THREE.Object3D());

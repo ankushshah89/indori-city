@@ -1,5 +1,5 @@
 import subprocess, sys, zlib, base64, re, os
-os.chdir('/home/antigravity/indori-city')
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 EB = '/tmp/eb/node_modules/.bin/esbuild'
 game = ''.join(open('src/' + f).read() + '\n' for f in ['p1_city.js', 'p2_vehicles.js', 'p3_world.js', 'p4_game.js'])
 names = sorted(set(re.findall(r'THREE\.([A-Za-z0-9_]+)', game)))
