@@ -351,10 +351,13 @@ function routeTo(fx, fz, tx, tz){
   chain.reverse();
   const pts = chain.map(i => [NODES[i][0], NODES[i][1]]);
   pts.push([tx, tz]);
-  // drop first node if we are already past it toward the second
-  if (pts.length > 2){
-    const [p0, p1] = pts, d0 = Math.hypot(p0[0] - fx, p0[1] - fz), d01 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), d1 = Math.hypot(p1[0] - fx, p1[1] - fz);
-    if (d1 < d01 && d0 < 45) pts.shift();
+  // drop first node if we are already past it toward the second (prevents backtracking U-turn glitches)
+  while (pts.length > 2){
+    const [p0, p1] = pts;
+    const vx = p1[0] - p0[0], vz = p1[1] - p0[1], l2 = vx * vx + vz * vz || 1;
+    const proj = ((fx - p0[0]) * vx + (fz - p0[1]) * vz) / l2;
+    const d0 = Math.hypot(p0[0] - fx, p0[1] - fz);
+    if ((proj > 0 && proj < 1.15) || d0 < 22) pts.shift(); else break;
   }
   return pts;
 }

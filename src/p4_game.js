@@ -750,7 +750,13 @@ function updateNavArrows(dt){
     nextTarget = m.cps[m.pcp + 1] || null;
   } else if (G.gps && G.gps.length){
     let idx = 0;
-    while (idx < G.gps.length - 1 && Math.hypot(G.gps[idx][0] - pos.x, G.gps[idx][1] - pos.z) < 20) idx++;
+    while (idx < G.gps.length - 1){
+      const p0 = G.gps[idx], p1 = G.gps[idx + 1];
+      const d0 = Math.hypot(p0[0] - pos.x, p0[1] - pos.z);
+      const vx = p1[0] - p0[0], vz = p1[1] - p0[1], l2 = vx * vx + vz * vz || 1;
+      const proj = ((pos.x - p0[0]) * vx + (pos.z - p0[1]) * vz) / l2;
+      if (d0 < 22 || (proj > 0 && proj < 1.15)) idx++; else break;
+    }
     segStart = idx > 0 ? G.gps[idx - 1] : [pos.x, pos.z];
     target = G.gps[idx];
     nextTarget = G.gps[idx + 1] || null;
@@ -771,15 +777,17 @@ function updateNavArrows(dt){
   if (rL < 8){ rdx = toDx; rdz = toDz; rL = dist; }
   const roadYaw = Math.atan2(rdx, rdz);
   const curRoad = roadNameBetween(segStart[0], segStart[1], target[0], target[1]);
-  // Check if car is genuinely facing backwards (>125 deg off road) for >0.45s
-  const backOff = Math.abs(angDiff(pos.th, Math.atan2(toDx, toDz))) > 2.2 && dist > 22;
-  NAV_ST.uturnT = backOff ? Math.min(1, NAV_ST.uturnT + (dt || .016)) : Math.max(0, NAV_ST.uturnT - (dt || .016) * 2.5);
+  // Only show U-turn if car is genuinely facing backwards (>130 deg off BOTH road and target) for >0.7s
+  const offRoad = Math.abs(angDiff(pos.th, roadYaw));
+  const offTarget = Math.abs(angDiff(pos.th, Math.atan2(toDx, toDz)));
+  const backOff = offRoad > 2.27 && offTarget > 2.27 && dist > 26;
+  NAV_ST.uturnT = backOff ? Math.min(1.2, NAV_ST.uturnT + (dt || .016)) : Math.max(0, NAV_ST.uturnT - (dt || .016) * 3.0);
 
   // Format smooth rounded distance like Google Maps
   const rDist = dist < 25 ? 'Now' : dist < 100 ? (Math.round(dist / 5) * 5) + ' m' : (Math.round(dist / 10) * 10) + ' m';
   let icon = 'straight', topLine = `${rDist} • Continue straight`, mainLine = `on ${curRoad}`;
   let isUturn = false;
-  if (NAV_ST.uturnT > .45){
+  if (NAV_ST.uturnT > .7){
     icon = 'uturn'; topLine = `${rDist} • Make a U-turn`; mainLine = `towards ${curRoad}`; isUturn = true;
   } else if (nextTarget){
     const ndx = nextTarget[0] - target[0], ndz = nextTarget[1] - target[1];
