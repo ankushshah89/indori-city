@@ -438,6 +438,7 @@ function attachHeadlightsTo(model){
 }
 function switchIntoCar(car, spec, hp){
   P = car; PM = car.m; P_SPEC = spec; P.isPlayer = true;
+  if (PM.rider) PM.rider.visible = true;
   G.hp = hp ?? 100; G.wrecked = G.hp <= 0;
   applyUpgradesToPlayer();
   attachHeadlightsTo(PM);
@@ -455,6 +456,7 @@ function toggleVehicle(){
     }
     // Exit current car
     P.vx *= .15; P.vz *= .15; P.vf = P.vl = P.speed = 0; P.isPlayer = false;
+    if (P.m && P.m.rider) P.m.rider.visible = false;
     if (!PARKED.some(v => v.car === P)) PARKED.push({ car: P, spec: P_SPEC, hp: G.hp });
     if (PARKED.length > 8){ const old = PARKED.shift(); disposeVehicleModel(old.car.m); }
     const fx = Math.sin(P.th), fz = Math.cos(P.th), lx = fz, lz = -fx;
@@ -566,7 +568,7 @@ function drawBigMap(){
   for (const f of FOOD_STALLS){ const fx2 = f.x + 400, fz2 = f.z + 400; g.fillStyle = 'rgba(20,90,40,.8)'; g.beginPath(); g.arc(fx2, fz2, 13, 0, 7); g.fill(); g.fillText(f.emoji, fx2, fz2 + 1); }
   // Parked cars
   g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const v of PARKED){ const px = v.car.x + 400, pz = v.car.z + 400; g.fillStyle = 'rgba(0,180,255,.75)'; g.beginPath(); g.arc(px, pz, 12, 0, 7); g.fill(); g.fillText(v.spec.kind === 'auto' ? '🛺' : v.spec.kind === 'bus' ? '🚌' : '🚗', px, pz + 1); }
+  for (const v of PARKED){ const px = v.car.x + 400, pz = v.car.z + 400; g.fillStyle = 'rgba(0,180,255,.75)'; g.beginPath(); g.arc(px, pz, 12, 0, 7); g.fill(); g.fillText(v.spec.kind === 'cow' ? '🐄' : v.spec.kind === 'auto' ? '🛺' : v.spec.kind === 'bus' ? '🚌' : '🚗', px, pz + 1); }
   // Missions
   g.font = '24px sans-serif';
   for (const m of MISSIONS){ const mx = m.x + 400, mz = m.z + 400; g.fillStyle = 'rgba(0,0,0,.72)'; g.beginPath(); g.arc(mx, mz, 18, 0, 7); g.fill(); g.fillText(m.emoji, mx, mz + 1); }
@@ -1307,15 +1309,16 @@ function updateHUD(dt){
     setHTML('prompt', `${nearFood.emoji} <b>${nearFood.name} (₹${nearFood.cost})</b> — ${nearFood.desc}<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao khane ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
   } else if (G.onFoot && nearVeh){
-    setHTML('prompt', `🚗 <b>${nearVeh.name}</b> — ${isTouch ? '<b>🚗</b> button dabao' : '<b>F</b> dabao baithne ke liye'}`);
+    const isCow = nearVeh.src === 'cow' || (nearVeh.v && (nearVeh.v.spec.kind === 'cow' || nearVeh.v.spec.kind === 'goldcow'));
+    setHTML('prompt', `${isCow ? '🐄' : '🚗'} <b>${nearVeh.name}</b> — ${isTouch ? '<b>🚗</b> button dabao' : '<b>F</b> dabao baithne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.remove('hot');
-  } else if (nearMission && !G.mission && !G.onFoot){
+  } else if (nearMission && !G.mission && !G.onFoot && !showRep){
     setHTML('prompt', `${nearMission.emoji} <b>${nearMission.name}</b> — ${nearMission.desc}<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao shuru karne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
-  } else if (!G.mission && !G.onFoot && P_SPEC.kind === 'auto'){
+  } else if (!G.mission && !G.onFoot && !showRep && P.speed <= 7 && P_SPEC.kind === 'auto'){
     setHTML('prompt', `🛺 <b>Auto Sawari</b> — Sawari uthao aur kiraya kamao!<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao sawari lene ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
-  } else if (!G.mission && !G.onFoot && IS_2W(P_SPEC.kind)){
+  } else if (!G.mission && !G.onFoot && !showRep && P.speed <= 7 && IS_2W(P_SPEC.kind)){
     setHTML('prompt', `🛵 <b>Zomata / Swiggy / ⚡ Blinkit</b> — Deliver karo (+₹100 2W bonus!)<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao order accept karne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
   } else { pr.classList.add('hidden'); $('actBtn').classList.remove('hot'); }
@@ -1459,8 +1462,9 @@ function tick(now){
     addSkill(stars * 25);
     if (kmh >= 125) unlockAch('trap');
   });
-  // brake lights
-  PM.lights.color.setScalar(lerp(.6, 1.7, WORLD.nightK) * (!G.onFoot && P.ctl.brk && P.vf > .5 ? 1.6 : 1));
+  const isCow = P_SPEC.kind === 'cow' || P_SPEC.kind === 'goldcow';
+  // brake lights (skip cow eyes!)
+  if (!isCow) PM.lights.color.setScalar(lerp(.6, 1.7, WORLD.nightK) * (!G.onFoot && P.ctl.brk && P.vf > .5 ? 1.6 : 1));
   updateWorld(dt, pos); updateHeadlights();
   stepPeds(dt, pos, G.onFoot ? 0 : P.speed, G.onFoot ? null : onPedHit, G.onFoot ? onPedPunch : null); stepCows(dt, pos, G.onFoot ? 0 : P.speed, G.onFoot ? null : onCowHit);
   stepPickups(dt, pos, type => { if (type === 'coin'){ sfx.coin(); addMoney(10, '🪙 +₹10'); addSkill(8); } else { sfx.jalebi(); G.nitro = Math.min(1, G.nitro + .5); toast('🍥 Garam jalebi! Nitro bhar gaya'); } });
@@ -1471,11 +1475,11 @@ function tick(now){
   }
   // drift + damage smoke
   const fx = Math.sin(P.th), fz = Math.cos(P.th);
-  if (!G.onFoot && P.drift > 0){ G.driftScore += P.drift * dt * 2; G.driftIdle = 0; if (Math.random() < .9) for (const s of [-.8, .8]) smoke.emit(P.x - fx * 1.4 - fz * s, .3, P.z - fz * 1.4 + fx * s, (Math.random() - .5), .6, (Math.random() - .5), 1.2, 1.4); }
+  if (!G.onFoot && !isCow && P.drift > 0){ G.driftScore += P.drift * dt * 2; G.driftIdle = 0; if (Math.random() < .9) for (const s of [-.8, .8]) smoke.emit(P.x - fx * 1.4 - fz * s, .3, P.z - fz * 1.4 + fx * s, (Math.random() - .5), .6, (Math.random() - .5), 1.2, 1.4); }
   else { G.driftIdle += dt; if (G.driftIdle > .5 && G.driftScore > 0){ if (G.driftScore > 8){ const rw = Math.round(G.driftScore * (G.buff === 'swag' ? 3 : 1)); addMoney(rw, `JHAKKAS DRIFT! +₹${rw} 🔥`); addSkill(Math.round(G.driftScore)); progressLiveEvent('drift', G.driftScore); unlockAch('drift'); } G.driftScore = 0; } }
-  if (G.hp < 60 && Math.random() < (G.hp < 25 ? .75 : .35)){ smoke.emit(P.x + fx * 1.6 + (Math.random() - .5) * .6, P.y + 1.05, P.z + fz * 1.6 + (Math.random() - .5) * .6, (Math.random() - .5) * .7, 1.6, (Math.random() - .5) * .7, G.hp < 25 ? 1.5 : .9, 1.1); if (G.hp < 20 && Math.random() < .35) debris.burst(P.x + fx * 1.6, P.y + 1.0, P.z + fz * 1.6, 2, 0xff6d00, false); }
+  if (!isCow && G.hp < 60 && Math.random() < (G.hp < 25 ? .75 : .35)){ smoke.emit(P.x + fx * 1.6 + (Math.random() - .5) * .6, P.y + 1.05, P.z + fz * 1.6 + (Math.random() - .5) * .6, (Math.random() - .5) * .7, 1.6, (Math.random() - .5) * .7, G.hp < 25 ? 1.5 : .9, 1.1); if (G.hp < 20 && Math.random() < .35) debris.burst(P.x + fx * 1.6, P.y + 1.0, P.z + fz * 1.6, 2, 0xff6d00, false); }
   if (!G.onFoot && WORLD.wet > .3 && P.speed > 12 && Math.random() < .6) smoke.emit(P.x - fx * 2.4 + (Math.random() - .5) * 1.6, .25, P.z - fz * 2.4, -P.vx * .1, .8, -P.vz * .1, .8, .6);
-  if (!G.onFoot && (P.ctl.nitro || G.buff === 'garadu')) smoke.emit(P.x - fx * 2.5, P.y + .45, P.z - fz * 2.5, -fx * 3, .3, -fz * 3, G.buff === 'garadu' ? .85 : .5, .35);
+  if (!G.onFoot && !isCow && (P.ctl.nitro || G.buff === 'garadu')) smoke.emit(P.x - fx * 2.5, P.y + .45, P.z - fz * 2.5, -fx * 3, .3, -fz * 3, G.buff === 'garadu' ? .85 : .5, .35);
   smoke.step(dt); debris.step(dt);
   // missions + free-roam police
   missionProximity(); updateMission(dt); updateWanted(dt);
@@ -1484,7 +1488,6 @@ function tick(now){
   if (DEST.on){ DEST.sprite.position.y = 10 + Math.sin(G.t * 2.5) * .5; }
   updateCamera(dt, pos, !G.onFoot && !!P.ctl.nitro);
   // sound
-  const isCow = P_SPEC.kind === 'cow' || P_SPEC.kind === 'goldcow';
   sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked && !isCow, P_SPEC.kind);
   sfx.screech(!G.onFoot && !isCow && P.drift > 0 ? clamp(P.drift / 11, 0, 1) : 0);
   sfx.rain(WORLD.rainK); sfx.radioStep(dt, true);

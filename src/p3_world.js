@@ -109,7 +109,7 @@ function setupHeadlights(model){
   const gl = new THREE.Mesh(new THREE.PlaneGeometry(7, 16).rotateX(-Math.PI / 2), gm); gl.position.set(0, .07, 9.5); gl.renderOrder = 2; model.root.add(gl);
   HEAD.spot = sl; HEAD.glow = gm; HEAD.glowMesh = gl;
 }
-function updateHeadlights(){ const nk = WORLD.nightK; const on = Math.max(nk, WORLD.rainK * .6); if (HEAD.spot){ HEAD.spot.intensity = on * 60; HEAD.glow.opacity = on * .45; } }
+function updateHeadlights(){ const nk = WORLD.nightK; const on = Math.max(nk, WORLD.rainK * .6); const vis = on > .05; if (HEAD.spot){ HEAD.spot.visible = vis; HEAD.spot.intensity = on * 60; HEAD.glow.opacity = on * .45; if (HEAD.glowMesh) HEAD.glowMesh.visible = vis; } }
 
 // ============================== PEDESTRIANS ==============================
 const PEDS = [], PED_N = LOWQ ? 60 : 130;
@@ -530,7 +530,7 @@ function stepCows(dt, car, playerSpeed, onCowHit){
         const t = rr(.15, .85, Math.random), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
         const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, off = rr(-5, 5, Math.random);
         const x = lerp(a[0], b[0], t) + dz * off, z = lerp(a[1], b[1], t) - dx * off;
-        const dd = Math.hypot(x - car.x, z - car.z); if ((c.ok ? dd < 110 : dd < 32) || dd > 230 || pointBlocked(x, z)) continue;
+        const dd = Math.hypot(x - car.x, z - car.z); if ((c.ok ? dd < 110 : dd < 32) || dd > 230 || pointBlocked(x, z) || (typeof inWater === 'function' && inWater(x, z))) continue;
         c.x = x; c.z = z; c.y = groundAt(x, z); c.th = Math.random() * 6.3; c.ok = true;
         c.hit = 0; c.phase = 'walk'; c.pitch = c.roll = 0; c.walk = rr(1.0, 1.8, Math.random); c.t = rr(3, 8, Math.random); break;
       }
