@@ -107,6 +107,16 @@ function cycleTimeMode(){
   const i = TIME_MODES.findIndex(t => t[0] === WORLD.mode);
   applyTimeMode(TIME_MODES[(i + 1) % TIME_MODES.length][0]);
 }
+const WEATHER_MODES = [['clear', '☀️ Clear'], ['rain', '🌧️ Rain']];
+function applyWeatherMode(mode, silent){
+  if (mode !== 'rain') mode = 'clear';
+  WORLD.weatherMode = mode; save.weatherMode = mode; persist();
+  WORLD.rainTarget = mode === 'rain' ? .85 : 0;
+  if (mode === 'clear'){ WORLD.rainK = 0; WORLD.wet = 0; }
+  document.querySelectorAll('.wbtn').forEach(b => b.classList.toggle('sel', b.dataset.wm === mode));
+  if (P) updateWorld(0, curPos());
+  if (!silent) toast(mode === 'rain' ? '🌧️ Barish chalu! Gaadi dhire chalao' : '☀️ Mausam saaf hai bhiya', 1.6);
+}
 function bribePolice(){
   if (G.wanted <= 0 || (G.mission && G.mission.id === 'cops')) return;
   const cost = G.wanted * 200;
@@ -118,7 +128,7 @@ function findNearVehicle(){
   let best = null, bd = 5.4;
   for (const v of PARKED){ const d = Math.hypot(v.car.x - FOOT.x, v.car.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'parked', v, name: v.spec.name }; } }
   for (const c of COPS){ if (!c.active) continue; const d = Math.hypot(c.x - FOOT.x, c.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'cop', c, name: 'Police SUV 🚓' }; } }
-  for (const t of TRAFFIC){ if (!t.spawned) continue; const d = Math.hypot(t.x - FOOT.x, t.z - FOOT.z); if (d < bd + (t.type === 'bus' ? 2.5 : 0)){ bd = d; best = { src: 'traffic', t, name: t.type === 'auto' ? 'Indori Auto 🛺' : t.type === 'bus' ? 'iBus 🚌' : 'Car 🚗' }; } }
+  for (const t of TRAFFIC){ if (!t.spawned) continue; const d = Math.hypot(t.x - FOOT.x, t.z - FOOT.z); if (d < bd + (t.type === 'bus' ? 2.5 : 0)){ bd = d; best = { src: 'traffic', t, name: t.type === 'auto' ? 'Indori Auto 🛺' : t.type === 'scooter' ? 'Indori Activa 🛵' : t.type === 'bike' ? 'MP09 Bullet 🏍️' : t.type === 'bus' ? 'iBus 🚌' : 'Car 🚗' }; } }
   return best;
 }
 function attachHeadlightsTo(model){
@@ -876,7 +886,7 @@ function init(){
   FOOT.model = buildPlayerChar();
   // Starter car buttons in Options
   const cbox = $('carBtns');
-  [['sedan', '🚗 Sedan'], ['sports', '🏎️ Turbo GT'], ['suv', '🚙 Thar SUV']].forEach(([k, label]) => {
+  [['sedan', '🚗 Sedan'], ['sports', '🏎️ Turbo GT'], ['suv', '🚙 Thar SUV'], ['bike', '🏍️ Bullet'], ['scooter', '🛵 Activa']].forEach(([k, label]) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn'; b.dataset.ck = k; b.textContent = label;
     b.onclick = () => setStarterCar(k); cbox.appendChild(b);
   });
@@ -884,7 +894,9 @@ function init(){
   // Parked special vehicles around Indore so you can hop out and switch rides!
   [
     ['sports', 0xff6d00, -52, -24, Math.PI / 2, 'MP09 TURBO'],
-    ['auto', 0xffffff, -85, -24, -Math.PI / 2, 'MP09 AUTO'],
+    ['bike', 0xd32f2f, -62, -24, -Math.PI / 2, 'MP09 BIKE'],
+    ['scooter', 0xf5f5f5, -78, -24, -Math.PI / 2, 'MP09 ACTIVA'],
+    ['auto', 0xffffff, -88, -24, -Math.PI / 2, 'MP09 AUTO'],
     ['sedan', 0xf2b705, 100, -45, .6, 'MP09 BOSS'],
     ['suv', 0x1565c0, 242, -255, -2.3, 'MP09 THAR'],
     ['bus', 0xffffff, 190, -190, .66, 'INDORE IBUS'],
@@ -922,9 +934,14 @@ function init(){
     const box = $(id);
     TIME_MODES.forEach(([m, label]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn'; b.dataset.tm = m; b.textContent = label; b.onclick = () => applyTimeMode(m, G.state !== 'drive'); box.appendChild(b); });
   }
+  for (const id of ['weatherBtns', 'weatherBtnsP']){
+    const box = $(id);
+    WEATHER_MODES.forEach(([m, label]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn wbtn'; b.dataset.wm = m; b.textContent = label; b.onclick = () => applyWeatherMode(m, G.state !== 'drive'); box.appendChild(b); });
+  }
   $('clock').title = 'Click to switch Day / Night / Auto (T)';
   $('clock').onclick = () => { if (G.state === 'drive') cycleTimeMode(); };
   applyTimeMode(save.timeMode || 'day', true);
+  applyWeatherMode(save.weatherMode || 'clear', true);
   $('optBtn').onclick = () => $('optOv').classList.remove('hidden');
   $('ctrlBtn').onclick = () => $('ctrlOv').classList.remove('hidden');
   $('closeOpt').onclick = () => $('optOv').classList.add('hidden');

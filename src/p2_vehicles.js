@@ -63,6 +63,48 @@ function busGeo(){
   for (const z of [3.8, -3.6]) for (const s of [1, -1]) parts.push({ g: at(wheelG(.52, .34), s * (W / 2 - .15), .52, z), c: TYRE });
   return { body: mergeParts(parts), lights: mergeLights([[at(boxG(.4, .2, .05), .85, .8, L / 2), 0xfff2c8], [at(boxG(.4, .2, .05), -.85, .8, L / 2), 0xfff2c8], [at(boxG(.3, .3, .05), .95, 1.0, -L / 2), 0xff1a1a], [at(boxG(.3, .3, .05), -.95, 1.0, -L / 2), 0xff1a1a], [at(boxG(1.6, .22, .05), 0, 2.85, L / 2 + .01), 0xffa000]]) };
 }
+function scooterGeo(){
+  const parts = [], P = 0xffffff, K = 0x1e1e1e, S = 0x262626, J = 0x3949ab, H = 0x212121;
+  // Activa-style scooter body (white so instanceColor tints it!)
+  parts.push({ g: at(boxG(.48, .26, 1.1), 0, .48, -.28), c: P });     // rear body
+  parts.push({ g: at(boxG(.46, .08, .55), 0, .32, .38), c: K });      // floorboard
+  parts.push({ g: at(boxG(.46, .66, .22), 0, .68, .66), c: P });      // front apron
+  parts.push({ g: at(boxG(.56, .08, .12), 0, 1.04, .6), c: P });      // handlebar cowl
+  parts.push({ g: at(boxG(.68, .05, .05), 0, 1.04, .56), c: K });     // handlebars
+  parts.push({ g: at(boxG(.38, .14, .78), 0, .72, -.24), c: S });     // seat
+  parts.push({ g: at(wheelG(.24, .12), 0, .24, .68), c: TYRE });
+  parts.push({ g: at(wheelG(.24, .12), 0, .24, -.64), c: TYRE });
+  // Rider seated upright with helmet
+  parts.push({ g: at(boxG(.38, .52, .22), 0, 1.16, -.16), c: J });    // torso
+  parts.push({ g: at(new THREE.SphereGeometry(.16, 8, 6), 0, 1.56, -.12), c: H }); // helmet
+  parts.push({ g: at(boxG(.24, .09, .06), 0, 1.56, .02), c: 0x263238 });          // visor
+  parts.push({ g: at(boxG(.12, .42, .12), -.2, .56, .24), c: 0x1e293b });         // legs
+  parts.push({ g: at(boxG(.12, .42, .12), .2, .56, .24), c: 0x1e293b });
+  parts.push({ g: at(boxG(.1, .1, .52), -.24, 1.16, .24), c: J });                // arms to handlebar
+  parts.push({ g: at(boxG(.1, .1, .52), .24, 1.16, .24), c: J });
+  return { body: mergeParts(parts), lights: mergeLights([[at(boxG(.18, .12, .05), 0, 1.04, .68), 0xfff4cc], [at(boxG(.16, .1, .04), 0, .64, -.85), 0xff1a1a]]) };
+}
+function bikeGeo(){
+  const parts = [], P = 0xffffff, K = 0x1a1a1a, C = CHROME, J = 0x263238, H = 0x111111;
+  // Motorcycle frame, tank, engine, chrome exhaust
+  parts.push({ g: at(boxG(.24, .34, .64), 0, .5, .04), c: 0x424242 });  // engine block
+  parts.push({ g: at(boxG(.34, .26, .62), 0, .82, .22), c: P });        // fuel tank (tinted)
+  parts.push({ g: at(boxG(.3, .14, .76), 0, .74, -.34), c: K });        // seat
+  parts.push({ g: at(boxG(.14, .58, .12), 0, .76, .64), c: C });        // front fork
+  parts.push({ g: at(boxG(.74, .05, .06), 0, 1.06, .58), c: K });       // handlebars
+  parts.push({ g: at(boxG(.09, .09, .95), .2, .38, -.32), c: C });      // chrome silencer
+  parts.push({ g: at(wheelG(.31, .13), 0, .31, .76), c: TYRE });
+  parts.push({ g: at(wheelG(.31, .13), 0, .31, -.74), c: TYRE });
+  // Rider slightly leaned forward with helmet
+  parts.push({ g: at(boxG(.4, .54, .24), 0, 1.18, -.16), c: J });       // jacket
+  parts.push({ g: at(new THREE.SphereGeometry(.165, 8, 6), 0, 1.58, -.06), c: H }); // helmet
+  parts.push({ g: at(boxG(.24, .09, .06), 0, 1.58, .09), c: 0x37474f });            // visor
+  parts.push({ g: at(boxG(.13, .46, .14), -.22, .62, .08), c: 0x1a2332 });          // legs
+  parts.push({ g: at(boxG(.13, .46, .14), .22, .62, .08), c: 0x1a2332 });
+  parts.push({ g: at(boxG(.1, .1, .58), -.26, 1.16, .24), c: J });                  // arms
+  parts.push({ g: at(boxG(.1, .1, .58), .26, 1.16, .24), c: J });
+  return { body: mergeParts(parts), lights: mergeLights([[at(boxG(.18, .16, .06), 0, .96, .74), 0xfff4cc], [at(boxG(.14, .1, .04), 0, .72, -.8), 0xff1a1a]]) };
+}
 const VC_MAT = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: .25, envMap: ENV, envMapIntensity: .8 });
 const LIGHT_MAT = () => new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x9a9a9a, toneMapped: false });
 const VEH_LIGHT_MATS = [];
@@ -323,18 +365,24 @@ const TCOLS = [0xffffff, 0xd8d8d8, 0x9e9e9e, 0x263238, 0xb71c1c, 0x1565c0, 0x6d4
 const TTYPES = {
   car: { L: 4.3, circ: [[1.2, 1.0], [-1.2, 1.0]], vmin: 11, vmax: 15 },
   auto: { L: 2.7, circ: [[.6, .85], [-.6, .85]], vmin: 8, vmax: 10.5 },
+  scooter: { L: 2.0, circ: [[.45, .52], [-.45, .52]], vmin: 9.5, vmax: 14 },
+  bike: { L: 2.1, circ: [[.5, .52], [-.5, .52]], vmin: 12, vmax: 17 },
   bus: { L: 12, circ: [[4.5, 1.35], [1.5, 1.35], [-1.5, 1.35], [-4.5, 1.35]], vmin: 9, vmax: 12 },
 };
 const TMESH = {};
 function buildTraffic(){
-  const counts = LOWQ ? { car: 20, auto: 9, bus: 2 } : { car: 34, auto: 14, bus: 3 };
-  const geos = { car: trafficSedanGeo(), auto: autoGeo(), bus: busGeo() };
+  const counts = LOWQ ? { scooter: 14, bike: 12, car: 9, auto: 6, bus: 2 } : { scooter: 24, bike: 20, car: 16, auto: 10, bus: 3 };
+  const geos = { car: trafficSedanGeo(), auto: autoGeo(), scooter: scooterGeo(), bike: bikeGeo(), bus: busGeo() };
+  const bikeCols = [0xf5f5f5, 0xd32f2f, 0x1976d2, 0x263238, 0x757575, 0x00897b, 0xf9a825, 0x5d4037];
   for (const k in counts){
     const n = counts[k], body = new THREE.InstancedMesh(geos[k].body, VC_MAT(), n), lm = LIGHT_MAT(); VEH_LIGHT_MATS.push(lm);
     const lights = new THREE.InstancedMesh(geos[k].lights, lm, n);
     body.castShadow = true; body.receiveShadow = true; body.frustumCulled = false; lights.frustumCulled = false;
     const c = new THREE.Color();
-    for (let i = 0; i < n; i++){ c.set(k === 'car' ? TCOLS[i % TCOLS.length] : 0xffffff); body.setColorAt(i, c); }
+    for (let i = 0; i < n; i++){
+      c.set(k === 'car' ? TCOLS[i % TCOLS.length] : (k === 'scooter' || k === 'bike') ? bikeCols[i % bikeCols.length] : 0xffffff);
+      body.setColorAt(i, c);
+    }
     scene.add(body); scene.add(lights); TMESH[k] = { body, lights };
     for (let i = 0; i < n; i++) TRAFFIC.push({ type: k, idx: i, x: 0, z: 0, th: 0, v: 0, from: 0, to: 1, nxt: 2, s: 0, stop: 0, nm: 0, vmax: rr(TTYPES[k].vmin, TTYPES[k].vmax, Math.random), spawned: false });
   }
@@ -565,12 +613,14 @@ function buildPlayerChar(){
 
 // ============================== DRIVABLE VEHICLE FACTORY ==============================
 const VEH_SPECS = {
-  sports: { kind: 'sports', name: 'MP09 Turbo GT 🏎️', trait: '⚡ Fast & Agile • Fragile', maxV: 50, acc: 21, brk: 34, grip: 12.2, turn: 1.15, armor: 1.28, mass: 1.1, r: 1.0, off: 1.3 },
-  sedan:  { kind: 'sedan',  name: 'MP09 Sedan 🚗',    trait: '⚖️ Balanced All-Rounder',   maxV: 39, acc: 14.5, brk: 28, grip: 9.2, turn: 1.0, armor: 1.0, mass: 1.4, r: 1.0, off: 1.25 },
-  suv:    { kind: 'suv',    name: 'MP09 Thar SUV 🚙', trait: '🛡️ Strong & Heavy • Tough', maxV: 36, acc: 13, brk: 26, grip: 8.5, turn: .9, armor: .52, mass: 2.4, r: 1.05, off: 1.35 },
-  police: { kind: 'police', name: 'Police SUV 🚓',    trait: '🚨 Fast & Armored',         maxV: 44, acc: 17.5, brk: 32, grip: 10.5, turn: 1.05, armor: .55, mass: 2.2, r: 1.05, off: 1.35 },
-  auto:   { kind: 'auto',   name: 'Indori Auto 🛺',   trait: '🌀 Slow • Sharp Turns',     maxV: 25, acc: 15, brk: 24, grip: 11, turn: 1.45, armor: 1.45, mass: .65, r: .85, off: .7 },
-  bus:    { kind: 'bus',    name: 'Indore iBus 🚌',   trait: '🦏 Slow • Unstoppable Tank', maxV: 27, acc: 8, brk: 19, grip: 6.8, turn: .62, armor: .3, mass: 4.5, r: 1.35, off: 3.6 },
+  sports:  { kind: 'sports',  name: 'MP09 Turbo GT 🏎️', trait: '⚡ Fast & Agile • Fragile', maxV: 50, acc: 21, brk: 34, grip: 12.2, turn: 1.15, armor: 1.28, mass: 1.1, r: 1.0, off: 1.3 },
+  sedan:   { kind: 'sedan',   name: 'MP09 Sedan 🚗',    trait: '⚖️ Balanced All-Rounder',   maxV: 39, acc: 14.5, brk: 28, grip: 9.2, turn: 1.0, armor: 1.0, mass: 1.4, r: 1.0, off: 1.25 },
+  suv:     { kind: 'suv',     name: 'MP09 Thar SUV 🚙', trait: '🛡️ Strong & Heavy • Tough', maxV: 36, acc: 13, brk: 26, grip: 8.5, turn: .9, armor: .52, mass: 2.4, r: 1.05, off: 1.35 },
+  police:  { kind: 'police',  name: 'Police SUV 🚓',    trait: '🚨 Fast & Armored',         maxV: 44, acc: 17.5, brk: 32, grip: 10.5, turn: 1.05, armor: .55, mass: 2.2, r: 1.05, off: 1.35 },
+  bike:    { kind: 'bike',    name: 'MP09 Bullet 🏍️',   trait: '🏍️ Quick & Nimble • Fragile', maxV: 43, acc: 20, brk: 32, grip: 12.5, turn: 1.4, armor: 1.55, mass: .55, r: .58, off: .52 },
+  scooter: { kind: 'scooter', name: 'Indori Activa 🛵', trait: '🛵 Easy Weave • Light',     maxV: 31, acc: 16, brk: 26, grip: 11.8, turn: 1.5, armor: 1.6, mass: .45, r: .55, off: .48 },
+  auto:    { kind: 'auto',    name: 'Indori Auto 🛺',   trait: '🌀 Slow • Sharp Turns',     maxV: 25, acc: 15, brk: 24, grip: 11, turn: 1.45, armor: 1.45, mass: .65, r: .85, off: .7 },
+  bus:     { kind: 'bus',     name: 'Indore iBus 🚌',   trait: '🦏 Slow • Unstoppable Tank', maxV: 27, acc: 8, brk: 19, grip: 6.8, turn: .62, armor: .3, mass: 4.5, r: 1.35, off: 3.6 },
 };
 function buildDrivable(kind, color, plate){
   const k = kind === 'car' ? 'sedan' : (VEH_SPECS[kind] ? kind : 'sedan');
@@ -595,9 +645,11 @@ function buildDrivable(kind, color, plate){
     const m = buildHeroCar(isCop ? 0xf5f5f5 : (color ?? 0x1565c0), plate || (isCop ? 'MP09 POLICE' : 'MP09 THAR'), { suv: true, L: 4.6, W: 1.9, lightbar: isCop, stripe, damageable: true });
     scene.add(m.root); return { model: m, spec };
   }
-  const g = k === 'auto' ? autoGeo() : busGeo();
+  const g = k === 'auto' ? autoGeo() : k === 'scooter' ? scooterGeo() : k === 'bike' ? bikeGeo() : busGeo();
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const bm = new THREE.Mesh(g.body, VC_MAT()); bm.castShadow = bm.receiveShadow = true; body.add(bm);
+  const bm = new THREE.Mesh(g.body, VC_MAT()); bm.castShadow = bm.receiveShadow = true;
+  if (k === 'scooter' || k === 'bike') bm.material.color.set(color ?? 0xe53935);
+  body.add(bm);
   const lm = LIGHT_MAT(); VEH_LIGHT_MATS.push(lm);
   const lights = new THREE.Mesh(g.lights, lm); body.add(lights);
   scene.add(root);

@@ -33,7 +33,7 @@ const SKYK = [
   [19.6, 0x060c22, 0x26284a, 0x8ea2d8, .5, 0x4a5a88, 0x2e2a24, 1.0, 1.15],
   [24, 0x02040c, 0x0c1426, 0x8ea2d8, .5, 0x4a5a88, 0x2e2a24, 1.0, 1.15],
 ];
-const WORLD = { hour: 11.5, timeScale: .05, nightK: 0, rainK: 0, rainTarget: 0, wet: 0, weatherT: rr(110, 180, Math.random), flash: 0, nextBolt: 5, t: 0, frozen: true, mode: 'day' };
+const WORLD = { hour: 11.5, timeScale: .05, nightK: 0, rainK: 0, rainTarget: 0, wet: 0, weatherMode: 'clear', flash: 0, nextBolt: 5, t: 0, frozen: true, mode: 'day' };
 const _c1 = new THREE.Color(), _c2 = new THREE.Color(), GREY = new THREE.Color(0x8a9098), GREYD = new THREE.Color(0x2a2e34);
 function lerpKey(h, idx, out){ let a = SKYK[0], b = SKYK[1]; for (let i = 0; i < SKYK.length - 1; i++) if (h >= SKYK[i][0] && h <= SKYK[i + 1][0]){ a = SKYK[i]; b = SKYK[i + 1]; break; }
   const t = (h - a[0]) / ((b[0] - a[0]) || 1); if (idx === 4 || idx === 7 || idx === 8) return lerp(a[idx], b[idx], t);
@@ -43,11 +43,10 @@ function updateWorld(dt, focus){
   const W = WORLD; W.t += dt;
   if (!W.frozen) W.hour = (W.hour + dt * W.timeScale) % 24;
   const h = W.hour;
-  // weather cycle
-  W.weatherT -= dt;
-  if (W.weatherT <= 0){ if (W.rainTarget > 0){ W.rainTarget = 0; W.weatherT = rr(150, 260, Math.random); } else { W.rainTarget = rr(.7, 1, Math.random); W.weatherT = rr(70, 120, Math.random); toast('☔ Barish aa gayi bhiya! Gaadi dhire chalao'); } }
-  W.rainK += clamp(W.rainTarget - W.rainK, -dt * .12, dt * .12);
-  W.wet = clamp(W.wet + (W.rainK > .2 ? dt * .05 : -dt * .012), 0, 1);
+  // optional weather (clear by default; user toggles Rain in Options / Pause)
+  W.rainTarget = W.weatherMode === 'rain' ? .85 : 0;
+  W.rainK += clamp(W.rainTarget - W.rainK, -dt * .25, dt * .25);
+  W.wet = clamp(W.wet + (W.rainK > .2 ? dt * .08 : -dt * .08), 0, 1);
   // sun position
   const el = Math.sin((h - 6) / 12 * Math.PI), az = (h - 6) / 12 * Math.PI;
   sunDirV.set(Math.cos(az) * .8, el, -.45 + Math.sin(az) * .15).normalize();
