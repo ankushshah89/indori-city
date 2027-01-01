@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Indori City — Bhiya Ki Gaadi</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0603;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:"Trebuchet MS",Verdana,sans-serif;color:#fff}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:20}
+  .hidden{display:none!important}
+  .card{text-align:center;max-width:94vw;max-height:96vh;overflow:auto;padding:1vh 2vw}
+  .title{font-weight:900;color:#ffb21e;text-shadow:0 3px 0 #7a1f00,0 0 22px rgba(255,170,0,.65);line-height:1;font-size:clamp(30px,7.5vw,78px);letter-spacing:.02em}
+  .sub{color:#ffe9c2;font-size:clamp(11px,2.1vw,18px)}
+  .btn{font-weight:900;border:0;border-radius:999px;padding:.45em 1.4em;background:linear-gradient(#ffcf3f,#ff8a00);color:#4a1400;box-shadow:0 4px 0 #8a3a00;font-size:clamp(15px,3vw,26px);cursor:pointer;font-family:inherit}
+  .btn:active{transform:translateY(2px);box-shadow:0 2px 0 #8a3a00}
+  .help{color:#f5d9b0;font-size:clamp(10px,1.6vw,13px);line-height:1.6}
+  .sw{width:clamp(32px,4.5vw,44px);height:clamp(32px,4.5vw,44px);border-radius:12px;border:3px solid rgba(255,255,255,.28);display:inline-block;margin:0 .3em;cursor:pointer;transition:transform .15s,border-color .15s}
+  .sw:hover{transform:scale(1.08)}
+  .sw.sel{border-color:#ffcf3f;box-shadow:0 0 14px rgba(255,207,63,.75);transform:scale(1.08)}
+  .trow{display:flex;gap:.55em;justify-content:center;flex-wrap:wrap}
+  .tbtn{font-weight:800;border-radius:999px;padding:.38em 1.05em;background:rgba(255,255,255,.1);color:#ffe9c2;border:1.5px solid rgba(255,255,255,.28);font-size:clamp(12px,1.8vw,15px);cursor:pointer;font-family:inherit;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .15s,border-color .15s,transform .1s}
+  .tbtn:hover{background:rgba(255,255,255,.2);border-color:rgba(255,207,63,.7)}
+  .tbtn:active{transform:translateY(1px)}
+  .tbtn.sel{background:rgba(255,207,63,.28);border-color:#ffcf3f;color:#fff;box-shadow:0 0 12px rgba(255,207,63,.45)}
+  /* Cinematic Title & Glass Modals */
+  #menu{align-items:flex-end;padding-bottom:clamp(28px,7vh,72px);background:linear-gradient(180deg,rgba(8,5,2,.18) 0%,rgba(12,6,2,.25) 45%,rgba(10,4,0,.84) 100%)}
+  .hero{display:flex;flex-direction:column;align-items:center;gap:clamp(10px,1.6vh,16px);text-align:center;max-width:92vw}
+  .eyebrow{font-size:clamp(10px,1.5vw,13px);font-weight:800;letter-spacing:.34em;color:#ffd36b;text-transform:uppercase;text-shadow:0 2px 8px rgba(0,0,0,.8)}
+  .tagline{color:rgba(255,236,204,.9);font-size:clamp(12px,1.8vw,16px);text-shadow:0 2px 8px rgba(0,0,0,.85);margin-top:-.35em}
+  .pill{display:inline-block;padding:.24em .9em;border-radius:999px;background:rgba(0,0,0,.45);border:1px solid rgba(255,207,63,.4);color:#ffd36b;font-size:clamp(11px,1.5vw,13px);font-weight:700;backdrop-filter:blur(6px)}
+  .pill:empty{display:none}
+  .modal{background:rgba(16,12,10,.88);border:1.5px solid rgba(255,207,63,.38);border-radius:20px;padding:clamp(18px,3vh,28px) clamp(20px,3.5vw,34px);box-shadow:0 18px 50px rgba(0,0,0,.78);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);width:min(540px,90vw);max-height:86vh;overflow:auto;text-align:center}
+  .mhead{font-weight:900;font-size:clamp(18px,2.8vw,24px);color:#ffcf3f;letter-spacing:.04em;margin-bottom:14px}
+  .msec{margin:14px 0;text-align:center}
+  .mlbl{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#d6c09e;margin-bottom:9px}
+  .kgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;text-align:left;font-size:clamp(11px,1.5vw,13px);color:#f3e5cf}
+  .krow{display:flex;align-items:center;gap:8px}
+  .key{display:inline-block;min-width:26px;text-align:center;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);color:#ffcf3f;font-weight:900;font-size:11px;white-space:nowrap}
+  .mdiv{height:1px;background:rgba(255,255,255,.12);margin:14px 0}
+  /* HUD */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+  #money{position:absolute;right:2.2vw;top:2vh;font:900 clamp(18px,3.4vw,34px) "Arial Black",Impact,sans-serif;color:#7dff8a;text-shadow:0 0 3px #000,2px 2px 0 #000,-1px -1px 0 #000}
+  #stars{position:absolute;right:2.2vw;top:calc(2vh + clamp(22px,4vw,40px));font-size:clamp(14px,2.6vw,26px);letter-spacing:.1em;text-shadow:0 0 3px #000}
+  #clock{position:absolute;right:2.2vw;top:calc(2vh + clamp(46px,8vw,78px));font:700 clamp(11px,1.8vw,16px) sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.38);padding:.2em .6em;border-radius:999px;border:1px solid rgba(255,255,255,.32)}
+  #mm{position:absolute;left:2vw;bottom:2.2vh;width:clamp(175px,25vw,280px);height:clamp(175px,25vw,280px);border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.8),0 6px 20px rgba(0,0,0,.65);pointer-events:auto;cursor:pointer}
+  #speedo{position:absolute;right:2.2vw;bottom:2.5vh;text-align:right;text-shadow:0 0 4px #000,2px 2px 0 #000}
+  #vehTag{font:800 clamp(10px,1.4vw,13px) "Trebuchet MS",sans-serif;color:#ffd54f;letter-spacing:.03em;margin-bottom:2px}
+  #kmh{font:900 clamp(26px,5vw,54px) "Arial Black",Impact,sans-serif;line-height:1}
+  #kmhU{font:700 clamp(10px,1.6vw,14px) sans-serif;color:#ddd}
+  #nitroBar,#hpBar{width:clamp(90px,14vw,160px);height:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.4);border-radius:6px;margin-top:4px;margin-left:auto;overflow:hidden}
+  #nitroFill{height:100%;width:100%;background:linear-gradient(90deg,#ff9100,#ffd54f)}
+  #hpFill{height:100%;width:100%;background:linear-gradient(90deg,#43a047,#7dff8a);transition:width .15s}
+  #turnHud{position:absolute;left:50%;top:10.5vh;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(8,14,24,.78);border:2px solid #00e5ff;border-radius:16px;padding:6px 16px;box-shadow:0 6px 22px rgba(0,0,0,.65),0 0 18px rgba(0,229,255,.28);backdrop-filter:blur(6px)}
+  #turnArr{width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:32px;line-height:1;color:#ffeb3b;text-shadow:0 0 12px rgba(255,235,59,.85);transition:transform .08s linear}
+  #turnInfo{text-align:left;line-height:1.15}
+  #turnTxt{font:900 clamp(13px,2vw,18px) "Trebuchet MS",sans-serif;color:#fff;letter-spacing:.04em}
+  #turnDist{font:800 clamp(11px,1.6vw,14px) "Trebuchet MS",sans-serif;color:#00e5ff}
+  .sbars{display:flex;flex-direction:column;gap:5px;max-width:290px;margin:10px auto 0;font-size:11px;color:#e6d5b8}
+  .srow{display:flex;align-items:center;gap:8px}
+  .srow span{width:64px;text-align:right;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px}
+  .strack{flex:1;height:7px;background:rgba(255,255,255,.14);border-radius:4px;overflow:hidden}
+  .sfill{height:100%;border-radius:4px;background:linear-gradient(90deg,#ff9100,#ffeb3b);transition:width .2s}
+  #repBtn,#bribeBtn{position:absolute;left:50%;transform:translateX(-50%);pointer-events:auto;font-weight:900;border:2px solid #ffd54f;border-radius:999px;padding:.42em 1.15em;color:#fff;font-size:clamp(12px,2vw,18px);cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.6);font-family:inherit;white-space:nowrap}
+  #repBtn{bottom:23vh;background:linear-gradient(#ff8a00,#e65100)}
+  #bribeBtn{top:19.5vh;background:linear-gradient(#2e7d32,#1b5e20);border-color:#7dff8a}
+  #bigMap{width:min(76vh,86vw);height:min(76vh,86vw);border-radius:14px;border:3px solid #ffd54f;box-shadow:0 8px 30px rgba(0,0,0,.8);cursor:crosshair;display:block;margin:0 auto}
+  #zone{position:absolute;right:2.2vw;bottom:calc(2.5vh + clamp(84px,13vw,130px));font:italic 900 clamp(18px,3.6vw,38px) "Trebuchet MS",sans-serif;color:#fff;text-shadow:0 0 4px #000,3px 3px 0 #000;opacity:0;transition:opacity .6s}
+  #obj{position:absolute;left:50%;top:2vh;transform:translateX(-50%);background:rgba(0,0,0,.55);border:2px solid rgba(255,178,30,.6);border-radius:12px;padding:.35em 1em;font-weight:800;font-size:clamp(12px,2vw,19px);text-align:center;max-width:70vw}
+  #obj b{color:#ffd54f}
+  #toast{position:absolute;left:50%;top:22vh;transform:translateX(-50%);font-weight:900;font-size:clamp(14px,2.6vw,26px);text-align:center;text-shadow:0 0 4px #000,2px 2px 0 #000;transition:opacity .3s;white-space:nowrap}
+  #banner{position:absolute;left:0;right:0;top:36vh;text-align:center;background:linear-gradient(90deg,transparent,rgba(0,0,0,.7) 20%,rgba(0,0,0,.7) 80%,transparent);padding:1.2vh 0;opacity:0;transition:opacity .5s}
+  #bannerT{font:900 clamp(24px,5.5vw,60px) "Arial Black",Impact,sans-serif;color:#ffb21e;text-shadow:3px 3px 0 #000}
+  #bannerS{font-weight:800;font-size:clamp(12px,2.2vw,22px);color:#fff}
+  #prompt{position:absolute;left:50%;bottom:16vh;transform:translateX(-50%);background:rgba(0,0,0,.65);border-radius:10px;padding:.4em 1em;font-weight:800;font-size:clamp(12px,2vw,18px);border:2px solid #ffd54f}
+  #big{position:absolute;left:50%;top:40vh;transform:translate(-50%,-50%);font:900 clamp(50px,12vw,140px) "Arial Black",Impact,sans-serif;color:#ffeb3b;text-shadow:4px 4px 0 #000}
+  #err{position:fixed;left:4px;bottom:4px;z-index:99;font:11px monospace;color:#ff8080;background:rgba(0,0,0,.6);max-width:90vw}
+  /* touch */
+  #touch{position:fixed;inset:0;z-index:15;pointer-events:none}
+  .tb{position:absolute;pointer-events:auto;border-radius:999px;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.5);color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-tap-highlight-color:transparent;text-align:center;line-height:1}
+  .tb.on{background:rgba(255,160,0,.55)}
+  .tb.hot{border-color:#ffd54f;box-shadow:0 0 14px #ffd54f;background:rgba(255,200,0,.4)}
+  body.touch #mm{left:auto;right:auto;left:1.5vw;top:1.5vh;bottom:auto;width:clamp(112px,20vw,180px);height:clamp(112px,20vw,180px)}
+  body.touch #speedo{right:50%;transform:translateX(50%);bottom:1.5vh;text-align:center}
+  body.touch #nitroBar,body.touch #hpBar{margin:4px auto 0}
+  body.touch #zone{bottom:auto;right:auto;left:50%;transform:translateX(-50%);top:17vh;white-space:nowrap}
+  body.touch #obj{top:1.2vh;max-width:52vw}
+  body.touch #prompt{bottom:34vh}
+  body.touch #repBtn{bottom:40vh}
+  body.touch #bribeBtn{top:19vh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <canvas id="mm" width="560" height="560"></canvas>
+  <div id="money">₹0</div>
+  <div id="stars"></div>
+  <div id="clock"></div>
+  <div id="obj" class="hidden"></div>
+  <div id="turnHud" class="hidden"><div id="turnArr">▲</div><div id="turnInfo"><div id="turnTxt">SEEDHA</div><div id="turnDist">0 m</div></div></div>
+  <div id="toast"></div>
+  <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
+  <div id="prompt" class="hidden"></div>
+  <button id="bribeBtn" class="hidden">💸 Police Bribe (B)</button>
+  <button id="repBtn" class="hidden">🔧 Gaadi Repair Karo (R)</button>
+  <div id="big"></div>
+  <div id="zone"></div>
+  <div id="speedo"><div id="vehTag"></div><span id="kmh">0</span> <span id="kmhU">km/h</span><div id="hpBar"><div id="hpFill"></div></div><div id="nitroBar"><div id="nitroFill"></div></div></div>
+</div>
+
+<div id="touch" class="hidden">
+  <div class="tb" data-k="left"  style="left:2%;bottom:5%;width:13vw;height:13vw;max-width:110px;max-height:110px;font-size:30px">◀</div>
+  <div class="tb" data-k="right" style="left:17%;bottom:5%;width:13vw;height:13vw;max-width:110px;max-height:110px;font-size:30px">▶</div>
+  <div class="tb" data-k="up"    style="right:2%;bottom:5%;width:14vw;height:14vw;max-width:120px;max-height:120px;font-size:15px">GAS</div>
+  <div class="tb" data-k="down"  style="right:18%;bottom:4%;width:10vw;height:10vw;max-width:86px;max-height:86px;font-size:11px">BRAKE<br>/ REV</div>
+  <div class="tb" data-k="hb"    style="right:18%;bottom:calc(6% + min(10vw,86px));width:8.5vw;height:8.5vw;max-width:72px;max-height:72px;font-size:11px">DRIFT<br>✋</div>
+  <div class="tb" data-k="nitro" style="right:3%;bottom:calc(8% + min(14vw,120px));width:9vw;height:9vw;max-width:76px;max-height:76px;font-size:24px">🍥</div>
+  <div class="tb" data-a="act"   id="actBtn" style="right:30%;bottom:6%;width:8vw;height:8vw;max-width:68px;max-height:68px;font-size:20px">E</div>
+  <div class="tb" data-a="exit"  id="exitBtn" style="right:30%;bottom:calc(8% + min(8vw,68px));width:8vw;height:8vw;max-width:68px;max-height:68px;font-size:22px">🚪</div>
+  <div class="tb hidden" data-a="punch" id="punchBtn" style="right:18%;bottom:calc(6% + min(10vw,86px));width:9.5vw;height:9.5vw;max-width:80px;max-height:80px;font-size:24px;border-color:#ff8a65">👊</div>
+  <div class="tb hidden" data-a="kick"  id="kickBtn"  style="right:3%;bottom:calc(8% + min(14vw,120px));width:9.5vw;height:9.5vw;max-width:80px;max-height:80px;font-size:24px;border-color:#ffd54f">🦵</div>
+  <div class="tb" data-a="horn"  style="left:4%;bottom:calc(9% + min(13vw,110px));width:8vw;height:8vw;max-width:64px;max-height:64px;font-size:20px">📯</div>
+  <div class="tb" data-a="cam"   style="left:18%;bottom:calc(9% + min(13vw,110px));width:8vw;height:8vw;max-width:64px;max-height:64px;font-size:20px">🎥</div>
+  <div class="tb" data-a="pause" style="right:2%;top:24vh;width:7vw;height:7vw;max-width:54px;max-height:54px;font-size:15px">❚❚</div>
+</div>
+
+<div id="menu" class="ov">
+  <div class="hero">
+    <div class="eyebrow">🙏 BHIYA RAM • MP-09</div>
+    <div class="title">INDORI CITY</div>
+    <div class="tagline">Open-World Indore — Rajwada • 56 Dukan • Vijay Nagar</div>
+    <div id="saveTxt" class="pill"></div>
+    <div style="margin-top:6px"><button id="play" class="btn" disabled>Indore ban raha hai...</button></div>
+    <div class="trow" style="margin-top:4px">
+      <button id="optBtn" type="button" class="tbtn">⚙️ Options</button>
+      <button id="ctrlBtn" type="button" class="tbtn">🎮 Controls &amp; Guide</button>
+    </div>
+  </div>
+</div>
+
+<div id="optOv" class="ov hidden" style="background:rgba(5,4,3,.72);z-index:26">
+  <div class="modal">
+    <div class="mhead">⚙️ OPTIONS</div>
+    <div class="msec">
+      <div class="mlbl">Gaadi Chuno (Vehicle Class)</div>
+      <div id="carBtns" class="trow"></div>
+      <div id="carStats" class="sbars"></div>
+    </div>
+    <div class="mdiv"></div>
+    <div class="msec">
+      <div class="mlbl">Gaadi ka Rang (Car Color)</div>
+      <div id="swatches"></div>
+    </div>
+    <div class="mdiv"></div>
+    <div class="msec">
+      <div class="mlbl">Samay (Day / Night)</div>
+      <div id="timeBtns" class="trow"></div>
+    </div>
+    <div style="margin-top:18px"><button id="closeOpt" type="button" class="btn" style="font-size:clamp(13px,2vw,17px);padding:.38em 1.6em">THEEK HAI ✓</button></div>
+  </div>
+</div>
+
+<div id="ctrlOv" class="ov hidden" style="background:rgba(5,4,3,.72);z-index:26">
+  <div class="modal">
+    <div class="mhead">🎮 CONTROLS &amp; GUIDE</div>
+    <div id="helpK" class="kgrid">
+      <div class="krow"><span class="key">W / ↑</span> Gas / Walk</div>
+      <div class="krow"><span class="key">S / ↓</span> Brake / Reverse</div>
+      <div class="krow"><span class="key">A D</span> Steer / Turn</div>
+      <div class="krow"><span class="key">SHIFT</span> Nitro / Sprint</div>
+      <div class="krow"><span class="key">SPACE</span> Drift / Punch</div>
+      <div class="krow"><span class="key">K / Q</span> Kick (On Foot)</div>
+      <div class="krow"><span class="key">F</span> Exit / Switch Car</div>
+      <div class="krow"><span class="key">M</span> Full Indore Map</div>
+      <div class="krow"><span class="key">B</span> Bribe Police</div>
+      <div class="krow"><span class="key">E</span> Start Mission</div>
+      <div class="krow"><span class="key">R</span> Repair / Reset Car</div>
+      <div class="krow"><span class="key">T / C / V</span> Time • Cam • Mute</div>
+    </div>
+    <div class="mdiv"></div>
+    <div class="help" style="font-size:12px">
+      <b>Missions:</b> 🍛 Poha Delivery (56 Dukan) &nbsp;•&nbsp; 🏁 Pappu se Race (Rajwada) &nbsp;•&nbsp; 🚨 Police se Bhaago (Vijay Nagar)<br>
+      🪙 Coins se paisa kamao &nbsp;•&nbsp; 🍥 Jalebi se nitro bharo!
+    </div>
+    <div style="margin-top:16px"><button id="closeCtrl" type="button" class="btn" style="font-size:clamp(13px,2vw,17px);padding:.38em 1.6em">SAMJH GAYA ✓</button></div>
+  </div>
+</div>
+
+<div id="mapOv" class="ov hidden" style="background:rgba(5,8,12,.86);z-index:25">
+  <div class="card">
+    <div class="sub" style="margin-bottom:.7vh;font-weight:800;color:#ffd54f">🗺️ INDORE CITY MAP — Kisi bhi jagah click karke GPS lagao!</div>
+    <canvas id="bigMap" width="800" height="800"></canvas>
+    <div class="trow" style="margin-top:1vh">
+      <button id="clearWp" class="tbtn">❌ GPS Hatao</button>
+      <button id="closeMap" class="btn" style="font-size:clamp(13px,2.2vw,18px);padding:.35em 1.2em">MAP BAND KARO (M)</button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="ov hidden" style="background:rgba(0,0,0,.6)">
+  <div class="card">
+    <div class="title" style="font-size:clamp(26px,5vw,52px)">CHAI BREAK ☕</div>
+    <div class="sub" style="margin:1vh 0 1.4vh">Thoda aaram, phir Indore ghoomo.</div>
+    <div id="timeBtnsP" class="trow" style="margin-bottom:1.6vh"></div>
+    <button id="resume" class="btn">WAPAS CHALO</button>
+    <div style="margin-top:1.2vh"><button id="quitMission" class="btn hidden" style="background:linear-gradient(#ff8a80,#e53935);color:#fff;box-shadow:0 4px 0 #7f1010;font-size:clamp(12px,2.2vw,18px)">Mission chhodo</button></div>
+  </div>
+</div>
+
+<div id="rot" class="ov hidden" style="background:rgba(0,0,0,.85);z-index:30"><div class="card"><div class="title" style="font-size:clamp(22px,7vw,40px)">📱↻</div><div class="sub">Phone ghumao bhiya — landscape mein maza aayega!</div></div></div>
+<div id="err" class="hidden"></div>
+
+<script>/*THREE*/</script>
+<script>/*GAME*/</script>
+</body>
+</html>

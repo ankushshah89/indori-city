@@ -1,0 +1,560 @@
+
+// ============================== SKY / LIGHTS / TIME ==============================
+const skyU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, bot: { value: new THREE.Color(0x4a4a48) }, sunDir: { value: new V3(0, 1, 0) }, sunCol: { value: new THREE.Color(1, .9, .7) }, sunVis: { value: 1 }, moonVis: { value: 0 }, starVis: { value: 0 } };
+const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({ uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p; gl_Position.z = p.w * 0.99999; }',
+  fragmentShader: `uniform vec3 top, hor, bot, sunDir, sunCol; uniform float sunVis, moonVis, starVis; varying vec3 vDir;
+    float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
+    void main(){ vec3 d = normalize(vDir); float h = d.y;
+      vec3 c = h > 0.0 ? mix(hor, top, pow(clamp(h,0.0,1.0), 0.5)) : mix(hor, bot, clamp(-h*5.0,0.0,1.0));
+      float s = max(dot(d, sunDir), 0.0); c += sunCol * (pow(s, 1400.0) * 30.0 + pow(s, 14.0) * 0.45) * sunVis;
+      float m = max(dot(d, -sunDir), 0.0); c += vec3(0.9,0.95,1.0) * (smoothstep(0.99955, 0.9997, m) * 1.6 + pow(m, 60.0) * 0.08) * moonVis;
+      if (h > 0.02) { vec3 q = floor(d * 380.0); float st = step(0.9975, hash(q)); c += vec3(st) * starVis * (0.5 + 0.5 * hash(q + 1.7)); }
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
+sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
+const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
+const SHR = LOWQ ? 45 : 65; Object.assign(sun.shadow.camera, { left: -SHR, right: SHR, top: SHR, bottom: -SHR, near: 1, far: 400 });
+sun.shadow.mapSize.set(LOWQ ? 1024 : 2048, LOWQ ? 1024 : 2048); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04;
+scene.add(sun); scene.add(sun.target);
+const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x6b5a48, 1.1); scene.add(hemi);
+// keyframes: [hour, top, horizon, sunColor, sunI, hemiSky, hemiGround, hemiI, exposure]
+const SKYK = [
+  [0, 0x02040c, 0x0c1426, 0x8ea2d8, .5, 0x4a5a88, 0x2e2a24, 1.0, 1.15],
+  [5, 0x050a1c, 0x1c2440, 0x8ea2d8, .5, 0x4a5a88, 0x2e2a24, 1.0, 1.15],
+  [6.2, 0x2c4a7c, 0xf0a072, 0xffa260, 1.3, 0x8a9ac0, 0x5a4636, .8, 1.0],
+  [8, 0x3d7fd6, 0xc9e0f4, 0xfff0d8, 2.7, 0xb8d4f4, 0x6b5a48, 1.1, 1.0],
+  [12, 0x3277d8, 0xd2e6f6, 0xffffff, 3.1, 0xc4dcf8, 0x6f5e4c, 1.2, 1.0],
+  [16, 0x3f80d0, 0xe2dcca, 0xfff2d8, 2.8, 0xbcd4f0, 0x6f5e4c, 1.1, 1.0],
+  [17.6, 0x3a5c9c, 0xffb27a, 0xffa860, 2.0, 0xa8b0d0, 0x6a5040, .95, 1.0],
+  [18.6, 0x1e2c5c, 0xe0704e, 0xff7040, .9, 0x6a6a96, 0x40302a, .7, 1.05],
+  [19.6, 0x060c22, 0x26284a, 0x8ea2d8, .5, 0x4a5a88, 0x2e2a24, 1.0, 1.15],
+  [24, 0x02040c, 0x0c1426, 0x8ea2d8, .5, 0x4a5a88, 0x2e2a24, 1.0, 1.15],
+];
+const WORLD = { hour: 11.5, timeScale: .05, nightK: 0, rainK: 0, rainTarget: 0, wet: 0, weatherT: rr(110, 180, Math.random), flash: 0, nextBolt: 5, t: 0, frozen: true, mode: 'day' };
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), GREY = new THREE.Color(0x8a9098), GREYD = new THREE.Color(0x2a2e34);
+function lerpKey(h, idx, out){ let a = SKYK[0], b = SKYK[1]; for (let i = 0; i < SKYK.length - 1; i++) if (h >= SKYK[i][0] && h <= SKYK[i + 1][0]){ a = SKYK[i]; b = SKYK[i + 1]; break; }
+  const t = (h - a[0]) / ((b[0] - a[0]) || 1); if (idx === 4 || idx === 7 || idx === 8) return lerp(a[idx], b[idx], t);
+  _c1.set(a[idx]); _c2.set(b[idx]); return out.copy(_c1).lerp(_c2, t); }
+const sunDirV = new V3(), moonDirV = new V3();
+function updateWorld(dt, focus){
+  const W = WORLD; W.t += dt;
+  if (!W.frozen) W.hour = (W.hour + dt * W.timeScale) % 24;
+  const h = W.hour;
+  // weather cycle
+  W.weatherT -= dt;
+  if (W.weatherT <= 0){ if (W.rainTarget > 0){ W.rainTarget = 0; W.weatherT = rr(150, 260, Math.random); } else { W.rainTarget = rr(.7, 1, Math.random); W.weatherT = rr(70, 120, Math.random); toast('☔ Barish aa gayi bhiya! Gaadi dhire chalao'); } }
+  W.rainK += clamp(W.rainTarget - W.rainK, -dt * .12, dt * .12);
+  W.wet = clamp(W.wet + (W.rainK > .2 ? dt * .05 : -dt * .012), 0, 1);
+  // sun position
+  const el = Math.sin((h - 6) / 12 * Math.PI), az = (h - 6) / 12 * Math.PI;
+  sunDirV.set(Math.cos(az) * .8, el, -.45 + Math.sin(az) * .15).normalize();
+  W.nightK = smooth(.14, -.12, el);
+  const rk = W.rainK;
+  lerpKey(h, 1, skyU.top.value); lerpKey(h, 2, skyU.hor.value);
+  skyU.top.value.lerp(W.nightK > .5 ? GREYD : GREY, rk * .75); skyU.hor.value.lerp(W.nightK > .5 ? GREYD : GREY, rk * .65);
+  skyU.sunDir.value.copy(sunDirV); lerpKey(h, 3, skyU.sunCol.value);
+  skyU.sunVis.value = smooth(-.08, .05, el) * (1 - rk * .9); skyU.moonVis.value = W.nightK * (1 - rk * .9); skyU.starVis.value = W.nightK * (1 - rk);
+  sky.position.copy(camera.position);
+  // lights
+  const lightDir = el > -.05 ? sunDirV : moonDirV.set(-sunDirV.x, Math.max(.35, -sunDirV.y), -sunDirV.z).normalize();
+  const d = Math.max(.28, lightDir.y);
+  sun.position.set(focus.x + lightDir.x * 150, focus.y + d * 150, focus.z + lightDir.z * 150);
+  sun.target.position.set(focus.x, focus.y, focus.z);
+  lerpKey(h, 3, sun.color); sun.intensity = lerpKey(h, 4) * (1 - rk * .7);
+  lerpKey(h, 5, hemi.color); lerpKey(h, 6, hemi.groundColor); hemi.intensity = lerpKey(h, 7) * (1 - rk * .2) + W.flash * 3;
+  renderer.toneMappingExposure = lerpKey(h, 8);
+  // fog
+  scene.fog.color.copy(skyU.hor.value).lerp(skyU.top.value, .15);
+  scene.fog.near = lerp(80, 25, rk) * (1 - W.nightK * .3); scene.fog.far = lerp(LOWQ ? 420 : 520, 200, rk) * (1 - W.nightK * .2);
+  // lightning
+  W.flash = Math.max(0, W.flash - dt * 4);
+  if (rk > .6){ W.nextBolt -= dt; if (W.nextBolt <= 0){ W.nextBolt = rr(7, 18, Math.random); W.flash = 1; setTimeout(() => { if (typeof sfx !== 'undefined') sfx.thunder(); }, 400 + Math.random() * 1200); } }
+  // night materials
+  const nk = W.nightK;
+  for (const m of NIGHT_MATS) m.emissiveIntensity = nk * (m === signMat || m === bbMat ? .85 : 1.0);
+  if (GLOWS.mat) GLOWS.mat.opacity = nk * .75;
+  if (LAMP_HEADS.mesh) LAMP_HEADS.mesh.material.color.setRGB(lerp(.33, 1.8, nk), lerp(.33, 1.55, nk), lerp(.33, 1.0, nk));
+  if (SLIGHTS.mat){ const v = lerp(.35, 1.9, nk) * (.85 + .15 * Math.sin(W.t * 7)); SLIGHTS.mat.color.setRGB(v, v, v); }
+  for (const m of VEH_LIGHT_MATS) m.color.setScalar(lerp(.6, 1.7, nk));
+  // wet road
+  M.asphalt.roughness = lerp(.95, .32, W.wet); M.asphalt.color.setScalar(lerp(1, .62, W.wet)); M.asphalt.metalness = lerp(0, .25, W.wet);
+  M.paver.color.setScalar(lerp(1, .75, W.wet));
+  // flags
+  FLAGS.forEach((f, i) => { f.rotation.y = Math.sin(W.t * 2.4 + i) * .3; f.scale.x = 1 + Math.sin(W.t * 5 + i) * .05; });
+  rain.update(camera.position, W.t, rk);
+}
+
+// ============================== RAIN ==============================
+const rain = (() => {
+  const N = LOWQ ? 900 : 2200, pos = new Float32Array(N * 6), end = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++){ const x = Math.random() * 70, y = Math.random() * 32, z = Math.random() * 70; pos.set([x, y, z, x, y, z], i * 6); end[i * 2] = 0; end[i * 2 + 1] = 1; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('e', new THREE.BufferAttribute(end, 1));
+  const u = { cam: { value: new V3() }, time: { value: 0 }, k: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false,
+    vertexShader: `attribute float e; uniform vec3 cam; uniform float time; varying float vE;
+      void main(){ vec3 p = position; float y = mod(p.y - time * 22.0, 32.0); vec3 w; w.x = cam.x + mod(p.x - cam.x + 35.0, 70.0) - 35.0; w.z = cam.z + mod(p.z - cam.z + 35.0, 70.0) - 35.0;
+        w.y = cam.y - 10.0 + y + e * 0.9; w.x += e * 0.12; vE = e; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`,
+    fragmentShader: 'uniform float k; varying float vE; void main(){ gl_FragColor = vec4(0.75, 0.8, 0.88, (0.15 + 0.3 * vE) * k); }' });
+  const ls = new THREE.LineSegments(g, mat); ls.frustumCulled = false; ls.visible = false; scene.add(ls);
+  return { update(cp, t, k){ ls.visible = k > .02; u.cam.value.copy(cp); u.time.value = t; u.k.value = k; } };
+})();
+
+// ============================== HEADLIGHTS (player) ==============================
+const HEAD = {};
+function setupHeadlights(model){
+  const sl = new THREE.SpotLight(0xfff0d0, 0, 70, .55, .5, 1.2); sl.position.set(0, .8, 2.0); const tg = new THREE.Object3D(); tg.position.set(0, -.6, 14); model.root.add(sl); model.root.add(tg); sl.target = tg;
+  const gm = new THREE.MeshBasicMaterial({ map: glowT, color: 0xfff0c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const gl = new THREE.Mesh(new THREE.PlaneGeometry(7, 16).rotateX(-Math.PI / 2), gm); gl.position.set(0, .07, 9.5); gl.renderOrder = 2; model.root.add(gl);
+  HEAD.spot = sl; HEAD.glow = gm; HEAD.glowMesh = gl;
+}
+function updateHeadlights(){ const nk = WORLD.nightK; const on = Math.max(nk, WORLD.rainK * .6); if (HEAD.spot){ HEAD.spot.intensity = on * 60; HEAD.glow.opacity = on * .45; } }
+
+// ============================== PEDESTRIANS ==============================
+const PEDS = [], PED_N = LOWQ ? 60 : 130;
+let pedTorso, pedHead, pedLegL, pedLegR, pedArmL, pedArmR;
+const CLOTH = [0xe53935, 0xfdd835, 0x43a047, 0x1e88e5, 0xfb8c00, 0x8e24aa, 0xf06292, 0xfafafa, 0x00897b, 0x5e35b1, 0xd81b60, 0x3949ab];
+const PANTS = [0x1f2a38, 0x2c3e50, 0x3e352f, 0x4a5568, 0x263238, 0x5d4037, 0x1a237e, 0x37474f];
+const SKIN = [0x8d5524, 0xa86b3c, 0xc68642, 0x764522];
+function buildPeds(){
+  const mat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 });
+  // torso (shirt + collar) pivoted at hip (y=0.84)
+  const torsoG = mergeParts([
+    { g: at(boxG(.42, .54, .22), 0, .28, 0), c: 0xffffff },
+    { g: at(boxG(.44, .08, .23), 0, .02, 0), c: 0x333333 }
+  ]);
+  // head + neck + hair + subtle eyes (skin tinted via instanceColor)
+  const headG = mergeParts([
+    { g: at(new THREE.CylinderGeometry(.06, .07, .12, 6), 0, .04, 0), c: 0xffffff },
+    { g: at(new THREE.SphereGeometry(.14, 10, 8), 0, .2, 0), c: 0xffffff },
+    { g: at(new THREE.SphereGeometry(.148, 10, 6, 0, Math.PI * 2, 0, Math.PI * .58), 0, .22, -.01), c: 0x221a14 },
+    { g: at(boxG(.035, .025, .03), .05, .21, .125), c: 0x141414 },
+    { g: at(boxG(.035, .025, .03), -.05, .21, .125), c: 0x141414 }
+  ]);
+  // legs pivoted at hip (0,0,0 -> down to -0.84)
+  const legG = mergeParts([
+    { g: at(boxG(.15, .74, .16), 0, -.37, 0), c: 0xffffff },
+    { g: at(boxG(.15, .10, .23), 0, -.79, .04), c: 0x1e1e1e }
+  ]);
+  // arms pivoted at shoulder (0,0,0 -> down to -0.58)
+  const armG = mergeParts([
+    { g: at(boxG(.12, .26, .13), 0, -.13, 0), c: 0xffffff },
+    { g: at(boxG(.10, .30, .11), 0, -.41, 0), c: 0xb07546 }
+  ]);
+  pedTorso = new THREE.InstancedMesh(torsoG, mat(), PED_N);
+  pedHead = new THREE.InstancedMesh(headG, mat(), PED_N);
+  pedLegL = new THREE.InstancedMesh(legG, mat(), PED_N);
+  pedLegR = new THREE.InstancedMesh(legG, mat(), PED_N);
+  pedArmL = new THREE.InstancedMesh(armG, mat(), PED_N);
+  pedArmR = new THREE.InstancedMesh(armG, mat(), PED_N);
+  const all = [pedTorso, pedHead, pedLegL, pedLegR, pedArmL, pedArmR];
+  all.forEach(m => { m.castShadow = !LOWQ; m.frustumCulled = false; scene.add(m); });
+  pedTorso.castShadow = true;
+  const c = new THREE.Color();
+  for (let i = 0; i < PED_N; i++){
+    const sh = CLOTH[i % CLOTH.length], pa = PANTS[(i * 3) % PANTS.length], sk = SKIN[i % SKIN.length];
+    pedTorso.setColorAt(i, c.set(sh)); pedArmL.setColorAt(i, c.set(sh)); pedArmR.setColorAt(i, c.set(sh));
+    pedLegL.setColorAt(i, c.set(pa)); pedLegR.setColorAt(i, c.set(pa));
+    pedHead.setColorAt(i, c.set(sk));
+    PEDS.push({ ei: 0, sd: 1, u: 0, dir: 1, sp: rr(1.1, 1.7, Math.random), dodge: 0, hop: 0, x: 0, z: 0, y: .15, th: 0, ok: false, ph: Math.random() * 6, hit: 0, phase: 'walk', sev: 0, wrapT: 0, hp: 100, actT: 0, atkCd: 0, atkT: 0, vx: 0, vy: 0, vz: 0, wp: 0, wy: 0, wr: 0, pitch: 0, roll: 0, j: null, sc: rr(.93, 1.07, Math.random) });
+  }
+}
+function pedPos(p){
+  const e = EDGES[p.ei], a = NODES[e[0]], b = NODES[e[1]];
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L;
+  const pad = 12, span = Math.max(10, L - pad * 2);
+  let u = p.u;
+  if (u < 0){ u = -u; p.u = u; p.dir = 1; } else if (u > span){ u = span - (u - span); p.u = Math.max(0, u); p.dir = -1; }
+  const s = pad + clamp(u, 0, span), off = (RH + 2.1 + p.dodge) * p.sd;
+  return [a[0] + dx * s + dz * off, a[1] + dz * s - dx * off, Math.atan2(dx * p.dir, dz * p.dir)];
+}
+// spring-damper joint integrator with anatomical limits
+function stepJoint(j, kA, kV, target, accel, kS, kD, mn, mx, dt){
+  let a = j[kA], v = j[kV];
+  v += ((target - a) * kS - v * kD + accel) * dt;
+  a += v * dt;
+  if (a < mn){ a = mn; v = -v * .25; } else if (a > mx){ a = mx; v = -v * .25; }
+  j[kA] = a; j[kV] = v; return a;
+}
+let pedMsgCd = 0;
+const _pedRoot = new THREE.Object3D(), _pedPart = new THREE.Object3D(), _pedMat = new THREE.Matrix4();
+function stepPeds(dt, car, playerSpeed, onHit, onPedPunch){
+  pedMsgCd -= dt;
+  const cfx = car.th !== undefined ? Math.sin(car.th) : 0, cfz = car.th !== undefined ? Math.cos(car.th) : 1, crx = -cfz, crz = cfx;
+  for (let i = 0; i < PED_N; i++){
+    const p = PEDS[i];
+    if (!p.ok || Math.abs(p.x - car.x) > 200 || Math.abs(p.z - car.z) > 200){
+      let ei = Math.floor(Math.random() * EDGES.length);
+      for (let tr = 0; tr < 24; tr++){
+        const ci = Math.floor(Math.random() * EDGES.length), e = EDGES[ci], a = NODES[e[0]], b = NODES[e[1]];
+        const mx = (a[0] + b[0]) * .5, mz = (a[1] + b[1]) * .5;
+        if (Math.hypot(mx - car.x, mz - car.z) < 210){ ei = ci; break; }
+      }
+      const e = EDGES[ei], a = NODES[e[0]], b = NODES[e[1]];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 30;
+      p.ei = ei; p.sd = Math.random() < .5 ? -1 : 1; p.u = Math.random() * Math.max(10, L - 24); p.dir = Math.random() < .5 ? -1 : 1; p.ok = true;
+      p.hit = 0; p.phase = 'walk'; p.hp = 100; p.actT = 0; p.atkCd = 0; p.atkT = 0; p.pitch = 0; p.roll = 0; p.wp = p.wy = p.wr = 0; p.dodge = 0; p.hop = 0; p.j = null;
+      const [sx, sz, sth] = pedPos(p); p.x = sx; p.z = sz; p.th = sth; p.y = groundAt(sx, sz);
+    }
+    let lL = 0, lR = 0, aL = 0, aR = 0, aLs = 0, aRs = 0, hRx = 0, rootY = p.y + .84 * p.sc;
+    if (p.hit > 0){
+      const j = p.j || (p.j = { h: 0, hv: 0, lL: 0, lLv: 0, lR: 0, lRv: 0, aL: 0, aLv: 0, aR: 0, aRv: 0, sL: .2, sR: .2 });
+      p.hit -= dt;
+      const gy = groundAt(p.x, p.z);
+      if (p.phase === 'wrap'){
+        // Phase 1->2: bumper swept legs; torso rotates backward onto car hood, then launches off hood slope
+        p.wrapT -= dt;
+        p.x += (car.vx || 0) * .88 * dt; p.z += (car.vz || 0) * .88 * dt;
+        p.y = lerp(p.y, gy + 1.02, Math.min(1, dt * 16));
+        p.pitch += p.wp * dt; p.th += p.wy * dt; p.roll += p.wr * dt;
+        // whiplash: legs whip forward, head & arms lag backward
+        hRx = stepJoint(j, 'h', 'hv', 0, -p.wp * 3.8, 18, 4.5, -.85, .75, dt);
+        lL = stepJoint(j, 'lL', 'lLv', .9, p.wp * 2.2, 12, 3.5, -1.4, 1.35, dt);
+        lR = stepJoint(j, 'lR', 'lRv', .75, p.wp * 2.0, 12, 3.5, -1.4, 1.35, dt);
+        aL = stepJoint(j, 'aL', 'aLv', -1.1, -p.wp * 2.6, 10, 3.0, -2.3, 2.0, dt);
+        aR = stepJoint(j, 'aR', 'aRv', -1.0, -p.wp * 2.4, 10, 3.0, -2.3, 2.0, dt);
+        aLs = -.45; aRs = .45;
+        if (p.wrapT <= 0){
+          // secondary hood/windshield launch
+          p.phase = 'air';
+          const vImp = Math.hypot(car.vx || 0, car.vz || 0);
+          p.vx = (car.vx || 0) * .82 + p.vx * .35;
+          p.vz = (car.vz || 0) * .82 + p.vz * .35;
+          p.vy = clamp(vImp * .24, 2.0, 5.4);
+          p.wp *= .65;
+          if (typeof smoke !== 'undefined') smoke.emit(p.x, p.y + .2, p.z, 0, .5, 0, .8, .5);
+        }
+        rootY = p.y;
+      } else if (p.phase === 'air'){
+        // Phase 3: real Earth gravity (9.81 m/s^2), inelastic ground impact (e=0.18), Coulomb asphalt friction (mu=0.62)
+        const prevVy = p.vy;
+        p.vy -= 9.81 * dt;
+        const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt;
+        if (pointBlocked(nx, nz)){ p.vx *= -.25; p.vz *= -.25; p.wp *= .4; p.wy *= .4; }
+        else { p.x = nx; p.z = nz; }
+        p.y += p.vy * dt;
+        p.pitch += p.wp * dt; p.th += p.wy * dt; p.roll += p.wr * dt;
+        let groundHit = 0;
+        const gNow = groundAt(p.x, p.z), restY = gNow + .18;
+        if (p.y <= restY){
+          p.y = restY;
+          if (p.vy < -1.8){
+            groundHit = -p.vy;
+            p.vy = -p.vy * .18; // realistic inelastic human body restitution
+            p.wp *= .42; p.wr *= .52; p.wy *= .48;
+            if (typeof smoke !== 'undefined' && groundHit > 2.5) smoke.emit(p.x, gNow + .15, p.z, (Math.random() - .5) * .6, .4, (Math.random() - .5) * .6, .9, .6);
+          } else { p.vy = 0; }
+          // Coulomb kinetic friction: a = -mu_k * g (mu_k = 0.62 => 6.08 m/s^2)
+          const hsp = Math.hypot(p.vx, p.vz);
+          if (hsp > .01){
+            const decel = Math.min(hsp, 6.08 * dt);
+            p.vx -= (p.vx / hsp) * decel; p.vz -= (p.vz / hsp) * decel;
+            // ground rolling torque from sliding friction
+            p.wr = lerp(p.wr, clamp(hsp * .6, -4, 4) * Math.sign(p.wr || 1), Math.min(1, dt * 4));
+          } else { p.vx = p.vz = 0; }
+          // settle torso flat on asphalt (nearest face-down or back angle, no un-spinning after flips)
+          const flat = Math.round((p.pitch - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2;
+          p.pitch = lerp(p.pitch, flat, Math.min(1, dt * 7));
+          p.wp *= Math.exp(-8 * dt); p.wy *= Math.exp(-6 * dt); p.wr *= Math.exp(-5 * dt);
+          if (hsp < .25 && Math.abs(p.vy) < .1 && Math.abs(p.pitch - flat) < .18){
+            p.phase = 'hurt'; p.vx = p.vy = p.vz = p.wp = p.wy = p.wr = 0; p.pitch = flat;
+            p.hit = p.sev === 2 ? 16 : p.sev === 1 ? 10 : 4.2;
+          }
+        }
+        // articulated limb flail driven by angular velocity & ground impact shock
+        const shock = groundHit * 3.2;
+        hRx = stepJoint(j, 'h', 'hv', 0, -p.wp * 2.4 + shock * .6, 22, 6, -.8, .75, dt);
+        lL = stepJoint(j, 'lL', 'lLv', .15, p.wp * 1.5 - shock, 14, 5, -1.35, 1.25, dt);
+        lR = stepJoint(j, 'lR', 'lRv', -.15, p.wp * 1.3 + shock * .8, 14, 5, -1.35, 1.25, dt);
+        aL = stepJoint(j, 'aL', 'aLv', -.3, -p.wp * 1.9 + shock, 12, 4.5, -2.3, 2.0, dt);
+        aR = stepJoint(j, 'aR', 'aRv', .25, -p.wp * 1.7 - shock, 12, 4.5, -2.3, 2.0, dt);
+        aLs = -clamp(.35 + Math.abs(p.wr) * .2, .2, 1.25); aRs = clamp(.35 + Math.abs(p.wr) * .2, .2, 1.25);
+        rootY = p.y;
+      } else if (p.phase === 'hurt'){
+        // Phase 4: injured on ground — low/med curl & groan; severe lies sprawled motionless
+        const wr = p.sev < 2 ? Math.sin(WORLD.t * 3.2 + p.ph) : 0;
+        const curl = p.sev < 2 ? .55 : .12;
+        hRx = stepJoint(j, 'h', 'hv', p.sev < 2 ? .25 + wr * .08 : -.1, 0, 10, 6, -.6, .6, dt);
+        lL = stepJoint(j, 'lL', 'lLv', curl + wr * .06, 0, 10, 6, -1.2, 1.2, dt);
+        lR = stepJoint(j, 'lR', 'lRv', curl * .7 - wr * .05, 0, 10, 6, -1.2, 1.2, dt);
+        aL = stepJoint(j, 'aL', 'aLv', p.sev < 2 ? .95 + wr * .1 : -.35, 0, 10, 6, -2.0, 1.8, dt);
+        aR = stepJoint(j, 'aR', 'aRv', p.sev < 2 ? .85 - wr * .1 : .45, 0, 10, 6, -2.0, 1.8, dt);
+        aLs = p.sev < 2 ? -.18 : -.75; aRs = p.sev < 2 ? .18 : .65;
+        rootY = gy + .18;
+        if (p.hit <= 1.6){ p.phase = 'getup'; }
+      } else {
+        // Phase 5: pushing up off the ground smoothly
+        const k = clamp(1 - p.hit / 1.6, 0, 1);
+        p.pitch = lerp(p.pitch, 0, Math.min(1, dt * 4.5));
+        p.roll = lerp(p.roll, 0, Math.min(1, dt * 5));
+        lL = lerp(j.lL, 0, k); lR = lerp(j.lR, 0, k); aL = lerp(j.aL, 0, k); aR = lerp(j.aR, 0, k); hRx = lerp(j.h, 0, k);
+        rootY = lerp(gy + .18, gy + .84 * p.sc, smooth(0, 1, k));
+        if (p.hit <= 0){ p.phase = 'walk'; p.pitch = 0; p.roll = 0; p.dodge = 0; p.j = null; }
+      }
+    } else if (p.phase === 'flee'){
+      p.actT -= dt;
+      const dx = p.x - car.x, dz = p.z - car.z, d = Math.hypot(dx, dz) || 1;
+      const rx = dx / d, rz = dz / d, sp = 4.9;
+      p.th = Math.atan2(rx, rz);
+      const nx = clamp(p.x + rx * sp * dt, -EDGE, EDGE), nz = clamp(p.z + rz * sp * dt, -EDGE, EDGE);
+      if (!pointBlocked(nx, p.z)) p.x = nx; if (!pointBlocked(p.x, nz)) p.z = nz;
+      p.y = groundAt(p.x, p.z);
+      const sw = Math.sin(WORLD.t * 14 + p.ph) * .9;
+      lL = sw; lR = -sw; aL = -sw * 1.1; aR = sw * 1.1; aLs = -.25; aRs = .25;
+      rootY = p.y + .84 * p.sc + Math.abs(sw) * .08;
+      if (p.actT <= 0 || d > 55){ p.phase = 'walk'; p.ok = false; }
+    } else if (p.phase === 'fight'){
+      p.actT -= dt; p.atkCd -= dt; p.atkT = Math.max(0, p.atkT - dt);
+      const dx = car.x - p.x, dz = car.z - p.z, d = Math.hypot(dx, dz) || 1;
+      p.th = Math.atan2(dx, dz);
+      if (!onPedPunch || d > 28 || p.actT <= 0){ p.phase = 'walk'; p.ok = false; }
+      else if (d > 1.5){
+        const sp = 3.9, nx = clamp(p.x + (dx / d) * sp * dt, -EDGE, EDGE), nz = clamp(p.z + (dz / d) * sp * dt, -EDGE, EDGE);
+        if (!pointBlocked(nx, p.z)) p.x = nx; if (!pointBlocked(p.x, nz)) p.z = nz;
+        p.y = groundAt(p.x, p.z);
+        const sw = Math.sin(WORLD.t * 11 + p.ph) * .72;
+        lL = sw; lR = -sw; aL = -1.0 + sw * .25; aR = -1.0 - sw * .25; // fists up!
+        rootY = p.y + .84 * p.sc + Math.abs(sw) * .06;
+      } else {
+        p.y = groundAt(p.x, p.z);
+        if (p.atkCd <= 0){ p.atkCd = 1.05; p.atkT = .32; onPedPunch(p); }
+        const pk = p.atkT > 0 ? Math.sin((1 - p.atkT / .32) * Math.PI) : 0;
+        aR = -1.1 - .85 * pk; aL = -1.05 + .35 * pk; lL = .18; lR = -.18;
+        rootY = p.y + .84 * p.sc;
+      }
+    } else {
+      let [x, z, th] = pedPos(p);
+      const dx = x - car.x, dz = z - car.z, dd = dx * dx + dz * dz;
+      // Oriented Bounding Box (OBB) check against actual car hull (4.4m x 1.82m)
+      let struck = false;
+      if (onHit && dd < 7.5 && playerSpeed > 2.2){
+        const along = dx * cfx + dz * cfz, across = dx * crx + dz * crz;
+        if (Math.abs(along) < 2.38 && Math.abs(across) < 1.15){
+          struck = true;
+          const vImp = playerSpeed;
+          // biomechanical severity: 0=low (<25km/h), 1=med (25-54km/h), 2=high (>54km/h)
+          p.sev = vImp > 15 ? 2 : vImp > 7 ? 1 : 0;
+          p.x = x; p.z = z; p.y = groundAt(x, z) + .84 * p.sc;
+          // conservation of momentum: small deceleration on 1400kg car hitting 70kg pedestrian
+          if (car.vx !== undefined){ const keep = clamp(1 - .045 * (1 + p.sev * .25), .88, .98); car.vx *= keep; car.vz *= keep; }
+          // impact torque from bumper (y=0.44m) below COM (y=0.96m): lever arm r=0.52m, I=16.5
+          const frontHit = along > .9 && vImp > 5.5 && Math.abs(across) < .88;
+          const off = clamp(across / .95, -1, 1);
+          p.th = Math.atan2(-(car.vx || cfx), -(car.vz || cfz));
+          p.wy = -off * vImp * .75 + (Math.random() - .5) * 1.4;
+          p.wr = off * vImp * .48;
+          if (frontHit){
+            p.phase = 'wrap'; p.wrapT = clamp(1.3 / vImp, .09, .22); p.hit = 14;
+            p.wp = -clamp(vImp * .68, 4.5, 13.5); // legs swept forward -> torso rotates BACK onto hood
+            p.vx = crx * off * vImp * .45; p.vz = crz * off * vImp * .45; p.vy = 0;
+          } else {
+            p.phase = 'air'; p.hit = 12;
+            const d = Math.sqrt(dd) || 1, nx = dx / d, nz = dz / d;
+            p.vx = (car.vx || 0) * .62 + nx * clamp(vImp * .38, 2.2, 7.5);
+            p.vz = (car.vz || 0) * .62 + nz * clamp(vImp * .38, 2.2, 7.5);
+            p.vy = clamp(vImp * .19, 1.4, 4.2);
+            p.wp = (along >= 0 ? -1 : 1) * clamp(vImp * .52, 2.5, 10.5);
+          }
+          onHit(p, vImp, p.sev);
+        }
+      }
+      if (!struck){
+        if (dd < 26 && playerSpeed > 2.5){
+          p.dodge = Math.min(2.2, p.dodge + dt * 9); if (p.hop <= 0) p.hop = 1;
+          if (pedMsgCd <= 0 && dd < 14){ pedMsgCd = 5.5; toast(pick(['Arre dekh ke chala bhiya! 😠', 'O bhiya, footpath pe gaadi?!', 'Kai kar rao ho bhiya!', 'Abhi police bula rai hoon!'])); sfx && sfx.yell && sfx.yell(); }
+          [x, z, th] = pedPos(p); p.x = x; p.z = z; p.th = th; p.y = groundAt(x, z);
+        } else {
+          p.dodge = Math.max(0, p.dodge - dt * 1.2); p.u += p.dir * p.sp * dt;
+          [x, z, th] = pedPos(p); p.x = x; p.z = z; p.th = th; p.y = groundAt(x, z);
+        }
+        p.hop = Math.max(0, p.hop - dt * 2.5);
+        const swing = Math.sin(WORLD.t * 6.5 * p.sp + p.ph) * .58;
+        lL = swing; lR = -swing; aL = -swing * .85; aR = swing * .85;
+        rootY = p.y + .84 * p.sc + Math.abs(swing) * .06 + Math.sin(p.hop * Math.PI) * .55;
+      }
+    }
+    _pedRoot.position.set(p.x, rootY, p.z);
+    _pedRoot.rotation.set(p.pitch, p.th, p.roll);
+    _pedRoot.scale.setScalar(p.sc);
+    _pedRoot.updateMatrix();
+    const setPart = (mesh, x, y, z, rx, rz) => {
+      _pedPart.position.set(x, y, z); _pedPart.rotation.set(rx || 0, 0, rz || 0); _pedPart.scale.set(1, 1, 1); _pedPart.updateMatrix();
+      _pedMat.multiplyMatrices(_pedRoot.matrix, _pedPart.matrix); mesh.setMatrixAt(i, _pedMat);
+    };
+    setPart(pedTorso, 0, 0, 0, 0, 0);
+    setPart(pedHead, 0, .56, 0, hRx, 0);
+    setPart(pedLegL, -.10, 0, 0, lL, p.hit > 0 ? -.12 : 0);
+    setPart(pedLegR, .10, 0, 0, lR, p.hit > 0 ? .12 : 0);
+    setPart(pedArmL, -.27, .48, 0, aL, aLs);
+    setPart(pedArmR, .27, .48, 0, aR, aRs);
+  }
+  pedTorso.instanceMatrix.needsUpdate = pedHead.instanceMatrix.needsUpdate = true;
+  pedLegL.instanceMatrix.needsUpdate = pedLegR.instanceMatrix.needsUpdate = true;
+  pedArmL.instanceMatrix.needsUpdate = pedArmR.instanceMatrix.needsUpdate = true;
+}
+// Player punch/kick hit detection -> pedestrian flees, falls, or fights back!
+function meleeHitPeds(px, pz, th, type, onEvt){
+  const fx = Math.sin(th), fz = Math.cos(th), reach = type === 'kick' ? 2.55 : 2.15;
+  let best = null, bd = reach;
+  for (const p of PEDS){
+    if (!p.ok || p.hit > 0) continue;
+    const dx = p.x - px, dz = p.z - pz, d = Math.hypot(dx, dz);
+    if (d > bd) continue;
+    const dot = (dx * fx + dz * fz) / (d || 1);
+    if (dot > .1 || d < 1.2){ bd = d; best = p; }
+  }
+  if (!best) return false;
+  const p = best, isKick = type === 'kick';
+  p.hp = (p.hp ?? 100) - (isKick ? 48 : 34);
+  const knockFall = p.hp <= 0 || Math.random() < (isKick ? .55 : .22);
+  if (knockFall){
+    p.hit = 9; p.phase = 'air'; p.sev = p.hp <= 0 ? 1 : 0; p.y = groundAt(p.x, p.z) + .84 * p.sc;
+    p.vx = fx * (isKick ? 5.8 : 3.8); p.vz = fz * (isKick ? 5.8 : 3.8); p.vy = isKick ? 2.7 : 1.7;
+    p.th = Math.atan2(-fx, -fz); p.wp = isKick ? -5.8 : -4.2; p.wy = (Math.random() - .5) * 2; p.wr = (Math.random() - .5) * 1.5;
+    onEvt(p.hp <= 0 ? 'ko' : 'fall', p, type);
+    if (p.hp <= 0) p.hp = 100;
+  } else if (p.phase === 'fight' || Math.random() < .44){
+    p.phase = 'fight'; p.actT = 18; p.atkCd = .55;
+    const nx = p.x + fx * .45, nz = p.z + fz * .45;
+    if (!pointBlocked(nx, nz)){ p.x = nx; p.z = nz; }
+    onEvt('fight', p, type);
+  } else {
+    p.phase = 'flee'; p.actT = 10;
+    const nx = p.x + fx * .4, nz = p.z + fz * .4;
+    if (!pointBlocked(nx, nz)){ p.x = nx; p.z = nz; }
+    onEvt('flee', p, type);
+  }
+  return true;
+}
+
+// ============================== COWS ==============================
+const COWS = [], COW_N = LOWQ ? 8 : 13; let cowMesh, cowMsgCd = 0;
+function buildCows(){
+  const W = 0xece6da, B = 0x3b3b3b, parts = [];
+  parts.push({ g: at(boxG(.8, .75, 1.7), 0, 1.05, 0), c: W }, { g: at(boxG(.5, .3, .6), 0, 1.5, .45), c: W }, { g: at(boxG(.42, .48, .62), 0, 1.25, 1.12), c: W }, { g: at(boxG(.3, .22, .2), 0, 1.1, 1.45), c: 0xd9a8a0 });
+  parts.push({ g: at(boxG(.06, .3, .06), .14, 1.6, 1.0), c: B }, { g: at(boxG(.06, .3, .06), -.14, 1.6, 1.0), c: B }, { g: at(boxG(.3, .08, .1), .3, 1.38, 1.05), c: W }, { g: at(boxG(.3, .08, .1), -.3, 1.38, 1.05), c: W });
+  for (const [x, z] of [[.28, .62], [-.28, .62], [.28, -.62], [-.28, -.62]]) parts.push({ g: at(boxG(.16, .72, .16), x, .36, z), c: W });
+  parts.push({ g: at(boxG(.06, .7, .06), 0, .95, -.88), c: B }, { g: at(boxG(.5, .2, .5), .1, 1.2, -.2), c: 0x8d6e63 });
+  cowMesh = new THREE.InstancedMesh(mergeParts(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .9 }), COW_N); cowMesh.castShadow = true; cowMesh.frustumCulled = false; scene.add(cowMesh);
+  for (let i = 0; i < COW_N; i++){ const c = { x: 0, z: 0, y: 0, th: 0, r: 1.05, ok: false, t: 0, walk: rr(1.0, 1.8, Math.random), ph: Math.random() * 6, hit: 0, phase: 'walk', vx: 0, vy: 0, vz: 0, wp: 0, wy: 0, wr: 0, pitch: 0, roll: 0 }; COWS.push(c); }
+}
+function stepCows(dt, car, playerSpeed, onCowHit){
+  cowMsgCd -= dt; const d = stepPeds.d2 || (stepPeds.d2 = new THREE.Object3D());
+  const cfx = car.th !== undefined ? Math.sin(car.th) : 0, cfz = car.th !== undefined ? Math.cos(car.th) : 1, crx = -cfz, crz = cfx;
+  COWS.forEach((c, i) => {
+    if (!c.ok || Math.hypot(c.x - car.x, c.z - car.z) > 260){
+      for (let k = 0; k < 28; k++){
+        const e = EDGES[Math.floor(Math.random() * EDGES.length)], a = NODES[e[0]], b = NODES[e[1]];
+        const t = rr(.15, .85, Math.random), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, off = rr(-5, 5, Math.random);
+        const x = lerp(a[0], b[0], t) + dz * off, z = lerp(a[1], b[1], t) - dx * off;
+        const dd = Math.hypot(x - car.x, z - car.z); if ((c.ok ? dd < 110 : dd < 32) || dd > 230 || pointBlocked(x, z)) continue;
+        c.x = x; c.z = z; c.y = groundAt(x, z); c.th = Math.random() * 6.3; c.ok = true;
+        c.hit = 0; c.phase = 'walk'; c.pitch = c.roll = 0; c.walk = rr(1.0, 1.8, Math.random); c.t = rr(3, 8, Math.random); break;
+      }
+    }
+    if (c.hit > 0){
+      c.hit -= dt;
+      const gy = groundAt(c.x, c.z);
+      if (c.phase === 'air'){
+        c.vy -= 9.81 * dt;
+        const nx = c.x + c.vx * dt, nz = c.z + c.vz * dt;
+        if (pointBlocked(nx, nz)){ c.vx *= -.2; c.vz *= -.2; } else { c.x = nx; c.z = nz; }
+        c.y += c.vy * dt;
+        c.pitch += c.wp * dt; c.th += c.wy * dt; c.roll += c.wr * dt;
+        if (c.y <= gy + .38){
+          c.y = gy + .38;
+          if (c.vy < -1.5){ c.vy = -c.vy * .15; c.wr *= .45; c.wp *= .4; if (typeof smoke !== 'undefined') smoke.emit(c.x, gy + .2, c.z, 0, .5, 0, 1.3, .7); }
+          else c.vy = 0;
+          const hsp = Math.hypot(c.vx, c.vz);
+          if (hsp > .01){ const dec = Math.min(hsp, 6.4 * dt); c.vx -= (c.vx / hsp) * dec; c.vz -= (c.vz / hsp) * dec; }
+          else c.vx = c.vz = 0;
+          const side = c.roll >= 0 ? Math.PI / 2 : -Math.PI / 2;
+          c.roll = lerp(c.roll, side, Math.min(1, dt * 6));
+          c.pitch = lerp(c.pitch, 0, Math.min(1, dt * 6));
+          c.wp *= Math.exp(-7 * dt); c.wy *= Math.exp(-6 * dt); c.wr *= Math.exp(-6 * dt);
+          if (hsp < .25 && Math.abs(c.vy) < .1 && Math.abs(c.roll - side) < .2){ c.phase = 'hurt'; c.roll = side; c.pitch = 0; c.hit = 12; }
+        }
+      } else if (c.phase === 'hurt'){
+        c.y = gy + .38;
+        c.pitch = Math.sin(WORLD.t * 2.5 + c.ph) * .05; // breathing / groaning
+        if (c.hit <= 2.0) c.phase = 'getup';
+      } else {
+        const k = clamp(1 - c.hit / 2.0, 0, 1);
+        c.roll = lerp(c.roll, 0, Math.min(1, dt * 4));
+        c.pitch = lerp(c.pitch, 0, Math.min(1, dt * 5));
+        c.y = lerp(gy + .38, gy, smooth(0, 1, k));
+        if (c.hit <= 0){ c.phase = 'walk'; c.roll = c.pitch = 0; c.y = gy; c.walk = 1.6; c.t = 4; }
+      }
+      d.position.set(c.x, c.y, c.z); d.rotation.set(c.pitch, c.th, c.roll); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
+      return;
+    }
+    // Check OBB impact with player vehicle (450 kg cow vs 1400 kg car!)
+    if (onCowHit && playerSpeed > 2.2){
+      const dx = c.x - car.x, dz = c.z - car.z, dd = dx * dx + dz * dz;
+      if (dd < 9.5){
+        const along = dx * cfx + dz * cfz, across = dx * crx + dz * crz;
+        if (Math.abs(along) < 2.65 && Math.abs(across) < 1.45){
+          const vImp = playerSpeed;
+          // heavy 450kg momentum transfer slows the car significantly!
+          if (car.vx !== undefined){ const keep = clamp(1 - .26, .62, .82); car.vx *= keep; car.vz *= keep; }
+          c.hit = 14; c.phase = 'air'; c.y = groundAt(c.x, c.z) + .45;
+          const dist = Math.sqrt(dd) || 1, nx = dx / dist, nz = dz / dist;
+          c.vx = (car.vx || 0) * .72 + nx * clamp(vImp * .4, 2.5, 8);
+          c.vz = (car.vz || 0) * .72 + nz * clamp(vImp * .4, 2.5, 8);
+          c.vy = clamp(vImp * .2, 1.8, 4.8);
+          c.wr = (across >= 0 ? 1 : -1) * clamp(vImp * .45, 3, 9);
+          c.wy = -clamp(across, -1, 1) * vImp * .45;
+          c.wp = (Math.random() - .5) * 2.5;
+          onCowHit(c, vImp);
+          d.position.set(c.x, c.y, c.z); d.rotation.set(c.pitch, c.th, c.roll); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
+          return;
+        }
+      }
+    }
+    // Active wandering across Indore roads
+    c.t -= dt;
+    if (c.t <= 0){ c.t = rr(3, 8, Math.random); c.walk = Math.random() < .82 ? rr(1.0, 1.9, Math.random) : 0; c.th += rr(-1.2, 1.2, Math.random); }
+    if (c.walk){
+      const nx = c.x + Math.sin(c.th) * c.walk * dt, nz = c.z + Math.cos(c.th) * c.walk * dt;
+      if (!pointBlocked(nx, nz) && Math.abs(nx) < 390 && Math.abs(nz) < 390){ c.x = nx; c.z = nz; }
+      else { c.th += 1.8 + Math.random(); }
+    }
+    c.y = groundAt(c.x, c.z);
+    const sway = c.walk ? Math.sin(WORLD.t * 4.5 * c.walk + c.ph) : 0;
+    d.position.set(c.x, c.y + Math.abs(sway) * .04, c.z); d.rotation.set(sway * .03, c.th, sway * .05); d.updateMatrix(); cowMesh.setMatrixAt(i, d.matrix);
+  });
+  cowMesh.instanceMatrix.needsUpdate = true;
+}
+
+// ============================== PICKUPS ==============================
+const PICKS = []; let coinMesh, jalebiMesh;
+function buildPickups(){
+  const cg = new THREE.CylinderGeometry(.5, .5, .1, 18); cg.rotateX(Math.PI / 2);
+  coinMesh = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0xffc928, metalness: .85, roughness: .25, emissive: 0x6b4a00, emissiveIntensity: .6, envMap: ENV }), 44);
+  const jg = new THREE.TorusGeometry(.42, .14, 8, 20);
+  jalebiMesh = new THREE.InstancedMesh(jg, new THREE.MeshStandardMaterial({ color: 0xff8f00, roughness: .35, emissive: 0x7a2e00, emissiveIntensity: .7 }), 14);
+  coinMesh.frustumCulled = jalebiMesh.frustumCulled = false; scene.add(coinMesh); scene.add(jalebiMesh);
+  const r = rng(77); let ci = 0, ji = 0;
+  const spot = () => {
+    const e = EDGES[Math.floor(r() * EDGES.length)], a = NODES[e[0]], b = NODES[e[1]];
+    const t = .18 + r() * .64, L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, lane = (r() < .5 ? -1 : 1) * 4;
+    return [lerp(a[0], b[0], t) + dz * lane, lerp(a[1], b[1], t) - dx * lane];
+  };
+  for (let i = 0; i < 44; i++){ const [x, z] = spot(); PICKS.push({ type: 'coin', x, z, idx: ci++, t: 0 }); }
+  for (let i = 0; i < 14; i++){ const [x, z] = spot(); PICKS.push({ type: 'jalebi', x, z, idx: ji++, t: 0 }); }
+}
+function stepPickups(dt, car, onPick){
+  const d = stepPeds.d3 || (stepPeds.d3 = new THREE.Object3D()), t = WORLD.t;
+  for (const p of PICKS){
+    if (p.t > 0) p.t -= dt;
+    const vis = p.t <= 0;
+    if (vis && Math.abs(p.x - car.x) < 2.4 && Math.abs(p.z - car.z) < 2.4){ p.t = p.type === 'coin' ? 60 : 45; onPick(p.type); }
+    d.position.set(p.x, vis ? 1.1 + Math.sin(t * 3 + p.idx) * .15 : -20, p.z); d.rotation.set(p.type === 'jalebi' ? Math.PI / 2 * .3 : 0, t * 2.5 + p.idx, 0); d.scale.setScalar(p.type === 'jalebi' ? 1.2 : 1); d.updateMatrix();
+    (p.type === 'coin' ? coinMesh : jalebiMesh).setMatrixAt(p.idx, d.matrix);
+  }
+  coinMesh.instanceMatrix.needsUpdate = jalebiMesh.instanceMatrix.needsUpdate = true;
+}
