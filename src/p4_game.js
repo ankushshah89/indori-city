@@ -392,10 +392,12 @@ const DESTS = [
 ];
 const MISSIONS = [
   { id: 'poha', name: 'Zomata / Swiggy', emoji: '🛵', x: 112, z: -52, color: 0xff5252, desc: 'Zomata / Swiggy order deliver karo! (2W pe +₹100 bonus)' },
+  { id: 'blinkit', name: 'Blinkit 8-Min', emoji: '⚡', x: 165, z: -10, color: 0xf8cb46, desc: '8 min mein Blinkit order pahuchao — late hue toh ₹0!' },
   { id: 'race', name: 'Pappu se Race', emoji: '🏁', x: -105, z: -20, color: 0x40c4ff, desc: '2 lap Indore circuit — Pappu ko harao!' },
   { id: 'cops', name: 'Challan se Bhaago', emoji: '🚨', x: 248, z: -262, color: 0xff1744, desc: 'Vijay Nagar police se bach ke dikhao!' },
 ];
 const FOOD_ITEMS = ['Poha-Jalebi 🍛', 'Garadu Chaat 🌶️', 'Bhutte ka Kees 🌽', 'Indori Kachori 🥟', 'Sabudana Khichdi 🥣', 'Dal Bafla Thali 🍽️', 'Shikanji & Rabdi 🥛'];
+const BLINKIT_ITEMS = ['Amul Milk & Bread 🥛', 'Ratlami Sev & Chips 🥨', 'Ice Cream & Cold Drink 🍦', 'Maggi & Masala Pack 🍜', 'Phone Charger & Cells 🔋', 'Fresh Sabzi & Dhaniya 🥬', 'Chai Patti & Adrak ☕'];
 const AUTO_PAX = (() => {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 });
@@ -475,8 +477,8 @@ function tryStartMission(){
   }
   // Instant Auto Sawari when driving an Auto Rickshaw!
   if (P_SPEC.kind === 'auto'){ startMission('auto'); return; }
-  // Instant Zomata / Swiggy order ping when riding a 2-wheeler!
-  if (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter'){ startMission('poha'); return; }
+  // Instant Zomata / Swiggy / Blinkit order ping when riding a 2-wheeler!
+  if (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter'){ startMission(Math.random() < .4 ? 'blinkit' : 'poha'); return; }
 }
 function startMission(id){
   if (id !== 'auto' && !MISSIONS.find(q => q.id === id)) return;
@@ -488,6 +490,15 @@ function startMission(id){
     setAutoPax(false);
     setDest(pu[1], pu[2], '🙋');
     banner('🛺 AUTO SAWARI', `Sawari bula rahi hai: ${pu[0]}! Paas jaake roko`, 3.2); sfx.beep(true);
+  } else if (id === 'blinkit'){
+    const item = pick(BLINKIT_ITEMS);
+    const is2W = P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter';
+    let dsel, dist = 0; for (let k = 0; k < 30; k++){ const d = pick(DESTS); const dd = Math.hypot(d[1] - P.x, d[2] - P.z); if (dd > 180 && dd < 420){ dsel = d; dist = dd; break; } } if (!dsel){ dsel = DESTS[1]; dist = 260; }
+    // Tight 8-minute Blinkit Express window (scaled to ~22-36 real seconds; 0 rupees if late!)
+    const realTime = Math.round(clamp(dist / 13.5 + 10, 22, 38));
+    G.mission = { id: 'blinkit', item, is2W, dest: dsel, time: realTime, t: 0 };
+    setDest(dsel[1], dsel[2], '⚡');
+    banner('⚡ BLINKIT 8-MIN EXPRESS', `${item} → ${dsel[0]} (8 min ke andar warna ₹0!)`, 3.6); sfx.beep(true);
   } else if (id === 'poha'){
     const app = Math.random() < .5 ? 'ZOMATA' : 'SWIGGY';
     const item = pick(FOOD_ITEMS);
@@ -561,6 +572,20 @@ function updateMission(dt){
       } else if (left <= 0) endMission(m.earned > 0, '🛺 LATE HO GAYE!', m.earned > 0 ? `Total auto kamai: ₹${m.earned}` : 'Sawari naraz hoke utar gayi 😤');
       else if (left < 10 && Math.floor(left) !== Math.floor(left + dt)) sfx.beep(false);
     }
+  } else if (m.id === 'blinkit'){
+    const left = m.time - m.t;
+    // Display as simulated 8:00 min Blinkit countdown alongside real seconds!
+    const bSec = Math.max(0, (left / m.time) * 480);
+    const bm = Math.floor(bSec / 60), bs = Math.floor(bSec % 60);
+    const bStr = `${bm}:${bs < 10 ? '0' : ''}${bs} min`;
+    setHTML('obj', `⚡ <b style="color:#f8cb46">BLINKIT</b>: ${m.item} → <b>${m.dest[0]}</b><br>⏱ <b>${bStr}</b> left (${Math.ceil(Math.max(0, left))}s) — Late = ₹0!`);
+    if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 12.5){
+      const b2w = (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter') ? 100 : 0;
+      const usedMin = ((m.t / m.time) * 8).toFixed(1);
+      const rw = Math.round(320 + left * 6 + b2w);
+      endMission(true, '⚡ BLINKIT DELIVERED!', `${m.item} ${usedMin} min mein pahucha!${b2w ? ' +₹100 2W Bonus' : ''}  +₹${rw}`, rw);
+    } else if (left <= 0) endMission(false, '⏰ BLINKIT LATE — ₹0!', '8 minute nikal gaye bhiya! Customer ne cancel kar diya 😅');
+    else if (left < 8 && Math.floor(left) !== Math.floor(left + dt)) sfx.beep(false);
   } else if (m.id === 'poha'){
     const left = m.time - m.t;
     setHTML('obj', `🛵 <b>${m.app}</b>: ${m.item} → <b>${m.dest[0]}</b><br>⏱ ${fmtT(left)} &nbsp; Garmi: <b>${Math.round(m.quality)}%</b>`);
@@ -908,7 +933,7 @@ function updateHUD(dt){
     setHTML('prompt', `🛺 <b>Auto Sawari</b> — Sawari uthao aur kiraya kamao!<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao sawari lene ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
   } else if (!G.mission && !G.onFoot && (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter')){
-    setHTML('prompt', `🛵 <b>Zomata / Swiggy Order</b> — Food deliver karo (+₹100 2W bonus!)<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao order accept karne ke liye'}`);
+    setHTML('prompt', `🛵 <b>Zomata / Swiggy / ⚡ Blinkit</b> — Deliver karo (+₹100 2W bonus!)<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao order accept karne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
   } else { pr.classList.add('hidden'); $('actBtn').classList.remove('hot'); }
   if (G.mission) $('obj').classList.remove('hidden');
@@ -1065,6 +1090,7 @@ function init(){
     ['auto', 0xffffff, -88, -24, -Math.PI / 2, 'MP09 AUTO'],
     ['scooter', 0xe53935, 105, -48, .6, 'ZOMATA 2W'],
     ['bike', 0xff6d00, 118, -56, .6, 'SWIGGY 2W'],
+    ['scooter', 0xf8cb46, 160, -10, Math.PI / 2, 'BLINKIT 8M'],
     ['suv', 0x1565c0, 242, -255, -2.3, 'MP09 THAR'],
     ['bus', 0xffffff, 190, -190, .66, 'INDORE IBUS'],
   ].forEach(([kind, col, x, z, th, plate]) => {
