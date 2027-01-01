@@ -382,9 +382,11 @@ function autoGeo(){
     { z: -.20,  pts: [[0, 1.74], [hw * 1.00, 1.74], [hw * .94, 1.88], [hw * .58, 1.98], [0, 2.01]] },
     { z: .76,   pts: [[0, 1.70], [hw * .86, 1.70], [hw * .80, 1.82], [hw * .48, 1.90], [0, 1.93]] }
   ]), c: Y });
-  // Raked windshield + dark frame
+  // Raked windshield + dark frame + windshield wiper
   parts.push({ g: at(rotG(boxG(W * .82, .56, .04), -.22, 0, 0), 0, 1.48, .86), c: 0x202c36 });
-  // Rear canvas back panel & window
+  parts.push({ g: at(rotG(boxG(.34, .025, .025), 0, 0, .35), .08, 1.38, .92), c: K });
+  // Ribbed canvas roof seams + rear canvas back panel & window
+  for (const rz of [-1.0, -.45, .15]) parts.push({ g: at(boxG(W * .94, .04, .05), 0, 1.98, rz), c: 0xd9a80e });
   parts.push({ g: at(boxG(W * .94, .74, .06), 0, 1.38, -1.20), c: Y });
   parts.push({ g: at(boxG(W * .56, .34, .08), 0, 1.46, -1.21), c: 0x1c252c });
   // Cushioned passenger bench + backrest + driver seat + handlebar
@@ -392,12 +394,15 @@ function autoGeo(){
   parts.push({ g: at(boxG(W * .82, .48, .12), 0, 1.02, -1.06), c: 0x4e2f1c });
   parts.push({ g: at(boxG(.42, .14, .38), 0, .74, .22), c: 0x3e2723 });
   parts.push({ g: tubeG([[-.34, 1.06, .64], [0, 1.02, .74], [.34, 1.06, .64]], .028, 8, 6), c: K });
-  // Curved tubular canopy support pillars & chrome rear guard
+  // Curved tubular canopy support pillars, chrome front & rear bumper guards, headlight bezel & rear mudflaps
   for (const sx of [-1, 1]){
     parts.push({ g: tubeG([[sx * (hw * .86), .76, .68], [sx * (hw * .84), 1.32, .78], [sx * (hw * .82), 1.72, .72]], .026, 8, 6), c: K });
     parts.push({ g: tubeG([[sx * (hw * .92), .92, -1.20], [sx * (hw * .94), 1.74, -1.20]], .026, 6, 6), c: K });
+    parts.push({ g: at(boxG(.22, .20, .03), sx * .58, .22, -1.16), c: K }); // rear mudflaps
   }
+  parts.push({ g: tubeG([[-.48, .54, 1.24], [-.32, .52, 1.40], [.32, .52, 1.40], [.48, .54, 1.24]], .028, 10, 6), c: C }); // front chrome bumper guard
   parts.push({ g: tubeG([[-hw * .82, .42, -1.30], [hw * .82, .42, -1.30]], .032, 6, 6), c: C });
+  parts.push({ g: at(rotG(new THREE.TorusGeometry(.115, .022, 6, 12), 0, 0, 0), 0, .80, 1.34), c: C }); // chrome headlight bezel
   // Front mudguard + 3 lathed wheels with silver hubs
   parts.push({ g: at(rotG(cylG(.30, .30, .20, 10, 1, false, 0, Math.PI), 0, 0, Math.PI / 2), 0, .34, 1.12), c: G });
   for (const [x, z] of [[0, 1.12], [.58, -.84], [-.58, -.84]]){
@@ -407,7 +412,9 @@ function autoGeo(){
   return {
     body: mergeParts(parts),
     lights: mergeLights([
-      [at(rotG(cylG(.11, .11, .06, 12), Math.PI / 2, 0, 0), 0, .80, 1.35), 0xfff4cc],
+      [at(rotG(cylG(.10, .10, .06, 12), Math.PI / 2, 0, 0), 0, .80, 1.35), 0xfff4cc],
+      [at(boxG(.10, .06, .05), .36, .92, 1.24), 0xffa000], // front amber indicator R
+      [at(boxG(.10, .06, .05), -.36, .92, 1.24), 0xffa000], // front amber indicator L
       [at(boxG(.18, .10, .05), .48, .66, -1.26), 0xff1a1a],
       [at(boxG(.18, .10, .05), -.48, .66, -1.26), 0xff1a1a]
     ])
@@ -947,46 +954,113 @@ const crackedGlassT = tex(cnv(128, 128, g => {
   for (const r of [12, 24, 38]){ g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
 }), false);
 
-// player / hero cars (individual meshes with GTA-style clearcoat paint & multi-spoke alloy rims)
+// Grounded underbody contact shadow decal (eliminates any "floating" look like GTA V!)
+const carShadowT = new THREE.CanvasTexture(cnv(128, 128, g => {
+  g.clearRect(0, 0, 128, 128);
+  const gr = g.createRadialGradient(64, 64, 18, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(0,0,0,0.68)');
+  gr.addColorStop(.62, 'rgba(0,0,0,0.42)');
+  gr.addColorStop(.86, 'rgba(0,0,0,0.12)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+}));
+const carShadowMat = new THREE.MeshBasicMaterial({ map: carShadowT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+function addContactShadow(root, W, L){
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(W * 1.24, L * 1.14).rotateX(-Math.PI / 2), carShadowMat);
+  sh.position.y = .032; sh.renderOrder = 1; root.add(sh); return sh;
+}
+
+// player / hero cars (individual meshes with GTA-style clearcoat paint, chrome trim, wheel arches & contact shadow)
 const CAR_COLORS = [0xc81d25, 0x111317, 0xeeeeee, 0x1565c0, 0xf2b705];
 function buildHeroCar(color, plate, opts){
   opts = opts || {};
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const L = opts.L || 4.40, W = opts.W || 1.82;
-  const p = opts.style === 'swift' ? swiftParts(L, W)
-          : opts.style === 'wagonr' ? wagonRParts(L, W)
-          : opts.style === 'creta' ? cretaParts(L, W)
-          : opts.style === 'nexon' ? nexonParts(L, W)
-          : opts.suv ? suvParts(L, W)
-          : opts.sports ? sportsParts(L, W)
+  const L = opts.L || 4.40, W = opts.W || 1.82, h = L / 2, hw = W / 2;
+  const style = opts.style || (opts.suv ? 'suv' : opts.sports ? 'sports' : 'sedan');
+  const p = style === 'swift' ? swiftParts(L, W)
+          : style === 'wagonr' ? wagonRParts(L, W)
+          : style === 'creta' ? cretaParts(L, W)
+          : style === 'nexon' ? nexonParts(L, W)
+          : style === 'suv' ? suvParts(L, W)
+          : style === 'sports' ? sportsParts(L, W)
           : sedanParts(L, W);
-  const paintM = new THREE.MeshPhysicalMaterial({ color, vertexColors: true, metalness: .58, roughness: .22, clearcoat: 1.0, clearcoatRoughness: .07, envMap: ENV, envMapIntensity: 1.35 });
+  addContactShadow(root, W, L);
+  const paintM = new THREE.MeshPhysicalMaterial({ color, vertexColors: true, metalness: .60, roughness: .20, clearcoat: 1.0, clearcoatRoughness: .06, envMap: ENV, envMapIntensity: 1.4 });
   const paintParts = p.paint.map(g => ({ g, c: 0xffffff })); if (opts.stripe) paintParts.push(...opts.stripe);
   const paint = new THREE.Mesh(mergeParts(paintParts), paintM);
-  const glassM = new THREE.MeshPhysicalMaterial({ color: GLASS, metalness: .9, roughness: .05, clearcoat: 1.0, clearcoatRoughness: .04, envMap: ENV, envMapIntensity: 1.5 });
+  const glassM = new THREE.MeshPhysicalMaterial({ color: GLASS, metalness: .92, roughness: .04, clearcoat: 1.0, clearcoatRoughness: .04, envMap: ENV, envMapIntensity: 1.55 });
   const glass = new THREE.Mesh(mergeParts(p.glass.map(g => ({ g, c: 0xffffff }))), glassM);
-  const darkNoWheels = opts.damageable ? p.dark.slice(2, p.dark.length - 4) : p.dark.slice(0, p.dark.length - 4);
-  const darkM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .52, metalness: .35, envMap: ENV, envMapIntensity: .7 });
+  const wr = opts.wr || (opts.suv ? .41 : .35), ww = opts.ww || (opts.suv ? .30 : (opts.sports ? .27 : .25));
+  const wbOff = opts.wbOff || 1.0;
+  // Extra GTA-grade dark trim: sculpted wheel-arch brows, windshield wipers, shark-fin antenna, rear hatch wiper & smoked light housings
+  const darkExtras = [];
+  if (style !== 'suv'){
+    for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]){
+      const brow = new THREE.TorusGeometry(wr + .055, .038, 6, 14, Math.PI);
+      brow.rotateY(Math.PI / 2);
+      darkExtras.push(at(brow, sx * (hw - .02), wr + .01, sz * (h - wbOff)));
+    }
+  }
+  const roofY = style === 'wagonr' ? 1.69 : style === 'suv' ? 1.84 : style === 'creta' ? 1.70 : style === 'nexon' ? 1.65 : style === 'swift' ? 1.51 : style === 'sports' ? 1.34 : 1.48;
+  const cowlY = style === 'suv' ? 1.18 : style === 'creta' ? 1.12 : style === 'nexon' ? 1.06 : style === 'wagonr' ? 1.03 : style === 'sports' ? .90 : .99;
+  const cowlZ = style === 'wagonr' ? 1.02 : style === 'swift' ? .98 : style === 'suv' ? .86 : .94;
+  // Shark-fin roof antenna + front windshield wipers + rear hatch wiper on hatchbacks/SUVs
+  darkExtras.push(at(rotG(boxG(.045, .10, .20), -.35, 0, 0), 0, roofY + .04, -h + .68));
+  darkExtras.push(at(rotG(boxG(.42, .025, .025), 0, 0, .14), .24, cowlY + .04, cowlZ));
+  darkExtras.push(at(rotG(boxG(.42, .025, .025), 0, 0, .14), -.24, cowlY + .04, cowlZ));
+  if (style === 'swift' || style === 'wagonr' || style === 'creta' || style === 'nexon'){
+    darkExtras.push(at(rotG(boxG(.34, .025, .025), 0, 0, -.12), .10, cowlY + .10, -h + .14));
+  }
+  const darkNoWheels = (opts.damageable ? p.dark.slice(2, p.dark.length - 4) : p.dark.slice(0, p.dark.length - 4)).concat(darkExtras);
+  const darkM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .48, metalness: .35, envMap: ENV, envMapIntensity: .75 });
   const dark = new THREE.Mesh(mergeParts(darkNoWheels.map(g => ({ g, c: DARKP }))), darkM);
+  // High-gloss Chrome Trim: radiator grille slats, front & rear brand emblem, rear chrome garnish bar, window beltline & door handles!
+  const chromeParts = [];
+  const grY = style === 'suv' ? .86 : style === 'creta' ? .78 : style === 'nexon' ? .68 : style === 'wagonr' ? .64 : style === 'sports' ? .46 : .62;
+  const tailY = style === 'wagonr' ? .96 : style === 'creta' ? 1.00 : style === 'nexon' ? .96 : style === 'suv' ? .96 : style === 'swift' ? .86 : style === 'sports' ? .78 : .80;
+  // Front chrome grille bars + center emblem badge
+  chromeParts.push(at(boxG(W * .44, .026, .04), 0, grY + .05, h + .04));
+  chromeParts.push(at(boxG(W * .40, .022, .04), 0, grY - .03, h + .04));
+  chromeParts.push(at(rotG(cylG(.065, .065, .04, 12), Math.PI / 2, 0, 0), 0, grY + .01, h + .05));
+  // Rear chrome trunk garnish strip + center emblem + chrome twin exhaust rings
+  chromeParts.push(at(boxG(W * .56, .035, .04), 0, tailY - .12, -h - .01));
+  chromeParts.push(at(rotG(cylG(.055, .055, .04, 12), Math.PI / 2, 0, 0), 0, tailY - .06, -h - .015));
+  chromeParts.push(at(rotG(cylG(.048, .048, .12, 10), Math.PI / 2, 0, 0), .44, .32, -h - .04));
+  chromeParts.push(at(rotG(cylG(.048, .048, .12, 10), Math.PI / 2, 0, 0), -.44, .32, -h - .04));
+  // Side chrome window beltline trim + chrome door handles
+  for (const sx of [-1, 1]){
+    chromeParts.push(at(boxG(.03, .028, L * .46), sx * (hw * .91), cowlY - .01, -.18));
+    chromeParts.push(at(boxG(.045, .036, .16), sx * (hw * .98), cowlY - .15, .04));
+    if (style !== 'sports' && style !== 'suv') chromeParts.push(at(boxG(.045, .036, .16), sx * (hw * .98), cowlY - .15, -.74));
+  }
+  const chromeM = new THREE.MeshStandardMaterial({ color: 0xe6ecf2, metalness: .95, roughness: .12, envMap: ENV, envMapIntensity: 1.65 });
+  const chrome = new THREE.Mesh(mergeParts(chromeParts.map(g => ({ g, c: 0xffffff }))), chromeM);
+  // Multi-element LED lights: add crisp white reverse-light strips, amber turn corners & high-mount LED stop lamp!
+  const extraLights = [
+    [at(boxG(.16, .045, .06), hw * .58, tailY - .05, -h - .01), 0xf8fbff],  // white reverse light R
+    [at(boxG(.16, .045, .06), -hw * .58, tailY - .05, -h - .01), 0xf8fbff], // white reverse light L
+    [at(boxG(.10, .055, .06), hw * .78, tailY + .03, -h - .005), 0xff9100], // amber indicator R
+    [at(boxG(.10, .055, .06), -hw * .78, tailY + .03, -h - .005), 0xff9100],// amber indicator L
+    [at(boxG(.34, .038, .05), 0, roofY - .08, -h + (style === 'sedan' ? .96 : .22)), 0xff1e1e] // high-mount 3rd brake light
+  ];
   const lm = LIGHT_MAT(); VEH_LIGHT_MATS.push(lm);
-  const lights = new THREE.Mesh(mergeLights(p.lights), lm);
-  [paint, glass, dark].forEach(m => { m.castShadow = true; m.receiveShadow = true; body.add(m); }); body.add(lights);
+  const lights = new THREE.Mesh(mergeLights(p.lights.concat(extraLights)), lm);
+  [paint, glass, dark, chrome].forEach(m => { m.castShadow = true; m.receiveShadow = true; body.add(m); }); body.add(lights);
   let dmg = null;
   const origCol = new THREE.Color(color);
   // Sculpted radial tires + 5-spoke alloy rims + brake calipers!
-  const wr = opts.wr || (opts.suv ? .41 : .35), ww = opts.ww || (opts.suv ? .30 : (opts.sports ? .27 : .25));
   const tyreG = wheelG(wr, ww);
   const rimG = mergeParts(alloyRimParts(wr, ww));
   const tyreM = new THREE.MeshStandardMaterial({ color: TYRE, roughness: .86, metalness: .05 });
-  const rimM = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .88, roughness: .18, envMap: ENV, envMapIntensity: 1.3 });
-  const discM = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: .8, roughness: .35 });
-  const calM = new THREE.MeshStandardMaterial({ color: opts.sports ? 0xd32f2f : 0x455a64, roughness: .4, metalness: .4 });
+  const rimM = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .90, roughness: .16, envMap: ENV, envMapIntensity: 1.4 });
+  const discM = new THREE.MeshStandardMaterial({ color: 0xa4acb4, metalness: .85, roughness: .30 });
+  const calM = new THREE.MeshStandardMaterial({ color: opts.sports ? 0xd32f2f : 0x455a64, roughness: .38, metalness: .45 });
   const discG = rotG(cylG(wr * .48, wr * .48, .04, 14), 0, 0, Math.PI / 2);
   const calG = boxG(.08, wr * .34, wr * .24);
   const wheels = [];
   for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]){
     const steer = new THREE.Group(), spin = new THREE.Group();
-    steer.position.set(sx * (W / 2 - (opts.suv ? .08 : .10)), wr, sz * (L / 2 - (opts.wbOff || 1.0)));
+    steer.position.set(sx * (W / 2 - (opts.suv ? .08 : .10)), wr, sz * (L / 2 - wbOff));
     steer.add(spin); root.add(steer);
     const t = new THREE.Mesh(tyreG, tyreM); t.castShadow = true; spin.add(t);
     spin.add(new THREE.Mesh(rimG, rimM));
@@ -1569,20 +1643,46 @@ const VEH_SPECS = {
   cow:       { kind: 'cow',       name: 'Gau Mata Express 🐄', trait: '🐄 Slow • Holy Armor • H=Moo!', maxV: 19, acc: 13, brk: 26, grip: 13, turn: 1.55, armor: .45, mass: 2.2, r: .9, off: .65 },
 };
 function cowRideGeo(){
-  const W = 0xece6da, B = 0x3b3b3b, parts = [];
-  // Indori cow body
-  parts.push({ g: at(boxG(.8, .75, 1.7), 0, 1.05, 0), c: W }, { g: at(boxG(.5, .3, .6), 0, 1.5, .45), c: W }, { g: at(boxG(.42, .48, .62), 0, 1.25, 1.12), c: W }, { g: at(boxG(.3, .22, .2), 0, 1.1, 1.45), c: 0xd9a8a0 });
-  parts.push({ g: at(boxG(.06, .3, .06), .14, 1.6, 1.0), c: B }, { g: at(boxG(.06, .3, .06), -.14, 1.6, 1.0), c: B }, { g: at(boxG(.3, .08, .1), .3, 1.38, 1.05), c: W }, { g: at(boxG(.3, .08, .1), -.3, 1.38, 1.05), c: W });
-  for (const [x, z] of [[.28, .62], [-.28, .62], [.28, -.62], [-.28, -.62]]) parts.push({ g: at(boxG(.16, .72, .16), x, .36, z), c: W });
-  parts.push({ g: at(boxG(.06, .7, .06), 0, .95, -.88), c: B }, { g: at(boxG(.5, .2, .5), .1, 1.2, -.2), c: 0x8d6e63 });
-  // Bhiya riding proudly on top!
-  parts.push({ g: at(boxG(.42, .52, .24), 0, 1.74, -.12), c: 0xff6f00 }); // saffron jacket
-  parts.push({ g: at(new THREE.SphereGeometry(.145, 8, 6), 0, 2.16, -.10), c: 0xb07546 });
-  parts.push({ g: at(new THREE.SphereGeometry(.155, 8, 5, 0, Math.PI * 2, 0, Math.PI * .55), 0, 2.18, -.11), c: 0x1a1410 });
-  parts.push({ g: at(boxG(.18, .05, .04), 0, 2.17, .04), c: 0x111111 }); // sunglasses
-  parts.push({ g: at(boxG(.14, .44, .14), .44, 1.28, -.06), c: 0x1a2639 }, { g: at(boxG(.14, .44, .14), -.44, 1.28, -.06), c: 0x1a2639 }); // legs straddling cow
-  parts.push({ g: at(boxG(.11, .11, .48), .25, 1.76, .20), c: 0xff6f00 }, { g: at(boxG(.11, .11, .48), -.25, 1.76, .20), c: 0xff6f00 }); // holding hump/horns
-  return { body: mergeParts(parts), lights: mergeLights([[at(boxG(.08, .08, .04), .14, 1.32, 1.44), 0x222222], [at(boxG(.08, .08, .04), -.14, 1.32, 1.44), 0x222222]]) };
+  const W = 0xf0eae0, P = 0xd9a296, B = 0x2a2420, H = 0x3b3530, parts = [];
+  // Sculpted organic Indian Zebu cow (barrel body, hump, dewlap, curved lyre horns, hooves, tufted tail!)
+  const bodyG = new THREE.CapsuleGeometry(.42, 1.02, 6, 12); bodyG.rotateX(Math.PI / 2); bodyG.scale(.92, 1.0, 1.0);
+  parts.push({ g: at(bodyG, 0, 1.06, 0), c: W });
+  const humpG = new THREE.SphereGeometry(.28, 10, 8); humpG.scale(.85, 1.05, 1.15);
+  parts.push({ g: at(humpG, 0, 1.44, .44), c: W });
+  const neckG = new THREE.CylinderGeometry(.22, .30, .58, 10); neckG.rotateX(.58);
+  parts.push({ g: at(neckG, 0, 1.24, .82), c: W });
+  const dewlapG = new THREE.CapsuleGeometry(.09, .38, 4, 8); dewlapG.rotateX(.42);
+  parts.push({ g: at(dewlapG, 0, .94, .82), c: W });
+  const headG = new THREE.CylinderGeometry(.12, .20, .48, 10); headG.rotateX(1.25);
+  parts.push({ g: at(headG, 0, 1.32, 1.16), c: W });
+  const muzG = new THREE.SphereGeometry(.125, 10, 8); muzG.scale(1.05, .82, .92);
+  parts.push({ g: at(muzG, 0, 1.22, 1.37), c: P });
+  for (const sx of [-1, 1]){
+    parts.push({ g: at(sphG(.032, 6, 6), sx * .14, 1.37, 1.14), c: 0x111111 });
+    const earG = sphG(.12, 8, 6); earG.scale(1.3, .38, .65); earG.rotateZ(-sx * .45);
+    parts.push({ g: at(earG, sx * .25, 1.42, 1.02), c: W });
+    parts.push({ g: tubeG([[sx * .11, 1.48, 1.02], [sx * .22, 1.62, 1.00], [sx * .20, 1.76, 1.06]], .026, 8, 6), c: H });
+  }
+  for (const [x, z] of [[.24, .56], [-.24, .56], [.24, -.56], [-.24, -.56]]){
+    parts.push({ g: at(cylG(.105, .076, .44, 8), x, .68, z), c: W });
+    parts.push({ g: at(cylG(.072, .058, .40, 8), x, .28, z), c: W });
+    parts.push({ g: at(cylG(.062, .072, .10, 8), x, .05, z), c: B });
+  }
+  parts.push({ g: tubeG([[0, 1.24, -.86], [0, 1.02, -.98], [.03, .64, -1.00], [.05, .44, -.98]], .024, 10, 6), c: W });
+  parts.push({ g: at(new THREE.ConeGeometry(.052, .18, 6), .05, .36, -.98), c: B });
+  const patchG = sphG(.37, 10, 8); patchG.scale(.96, .75, 1.1);
+  parts.push({ g: at(patchG, .06, 1.14, -.16), c: 0x9e7a62 });
+  // Sculpted Bhiya riding proudly on top!
+  const torsoG = cylG(.19, .15, .50, 10); torsoG.scale(1.12, 1, .64);
+  parts.push({ g: at(torsoG, 0, 1.76, -.12), c: 0xff6f00 });
+  parts.push({ g: at(sphG(.135, 10, 8), 0, 2.16, -.10), c: 0xb07546 });
+  parts.push({ g: at(sphG(.144, 10, 6, 0, Math.PI * 2, 0, Math.PI * .58), 0, 2.18, -.11), c: 0x18120e });
+  parts.push({ g: at(boxG(.18, .046, .04), 0, 2.17, .03), c: 0x111111 });
+  for (const sx of [-1, 1]){
+    parts.push({ g: tubeG([[sx * .18, 1.50, -.12], [sx * .42, 1.34, -.04], [sx * .40, .96, -.08]], .064, 8, 6), c: 0x1a2639 });
+    parts.push({ g: tubeG([[sx * .22, 1.92, -.10], [sx * .26, 1.76, .16], [sx * .16, 1.58, .38]], .048, 8, 6), c: 0xff6f00 });
+  }
+  return { body: mergeParts(parts), lights: mergeLights([[at(sphG(.03, 6, 6), .05, 1.24, 1.48), 0x222222], [at(sphG(.03, 6, 6), -.05, 1.24, 1.48), 0x222222]]) };
 }
 function buildDrivable(kind, color, plate){
   const k = kind === 'car' ? 'sedan' : (VEH_SPECS[kind] ? kind : 'swift');
@@ -1625,7 +1725,8 @@ function buildDrivable(kind, color, plate){
   }
   const g = k === 'cow' ? cowRideGeo() : k === 'auto' ? autoGeo() : k === 'scooter' ? scooterGeo() : k === 'evscooter' ? evScooterGeo() : k === 'splendor' ? splendorGeo() : k === 'pulsar' ? pulsarGeo() : k === 'bike' ? bikeGeo() : busGeo();
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const bm = new THREE.Mesh(g.body, VC_MAT()); bm.castShadow = bm.receiveShadow = true;
+  addContactShadow(root, k === 'bus' ? 2.6 : k === 'auto' ? 1.45 : k === 'cow' ? 1.15 : .78, k === 'bus' ? 11.8 : k === 'auto' ? 2.7 : 2.15);
+  const bm = new THREE.Mesh(g.body, k === 'cow' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88 }) : VC_MAT()); bm.castShadow = bm.receiveShadow = true;
   const baseCol = new THREE.Color(IS_2W(k) ? (color ?? 0xe53935) : 0xffffff);
   bm.material.color.copy(baseCol);
   body.add(bm);
@@ -1647,7 +1748,7 @@ function disposeVehicleModel(m){
     if (o.geometry) o.geometry.dispose();
     if (o.material){
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const mt of mats){ if (mt.map && mt.map.dispose) mt.map.dispose(); mt.dispose(); }
+      for (const mt of mats){ if (mt === carShadowMat) continue; if (mt.map && mt.map.dispose) mt.map.dispose(); mt.dispose(); }
     }
   });
 }
