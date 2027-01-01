@@ -285,32 +285,55 @@ const NODES = [
   [ -15, -155, 'MARIMATA'],       // 29: Marimata / Banganga link
   [-105,  150, 'COLLECTORATE'],   // 30: Collectorate / Lal Bagh link
 ];
-// [a, b, kind]: 'ab'=AB Road BRTS, 'ring'=Ring Road/MR10, 'mg'=MG Road/Major, 'food'=56/Sarafa, 'st'=street
+// [a, b, kind, name]: 'ab'=AB Road BRTS, 'ring'=Ring Road/MR10, 'mg'=MG Road/Major, 'food'=56/Sarafa, 'st'=street
 const EDGES = [
   // AB Road diagonal spine (SW -> NE)
-  [25, 24, 'ab'], [24, 22, 'ab'], [22, 13, 'ab'], [13, 15, 'ab'], [15, 16, 'ab'], [16, 4, 'ab'], [4, 5, 'ab'],
+  [25, 24, 'ab', 'AB Road (BRTS)'], [24, 22, 'ab', 'AB Road (BRTS)'], [22, 13, 'ab', 'AB Road (BRTS)'],
+  [13, 15, 'ab', 'AB Road (BRTS)'], [15, 16, 'ab', 'AB Road (BRTS)'], [16, 4, 'ab', 'AB Road (BRTS)'], [4, 5, 'ab', 'AB Road (BRTS)'],
   // Indore Ring Road + Super Corridor (MR-10) full oval loop
-  [0, 1, 'ring'], [1, 2, 'ring'], [2, 3, 'ring'], [3, 4, 'ring'], [4, 18, 'ring'], [18, 19, 'ring'],
-  [19, 20, 'ring'], [20, 21, 'ring'], [21, 23, 'ring'], [23, 24, 'ring'], [24, 26, 'ring'], [26, 27, 'ring'],
-  [27, 28, 'ring'], [28, 6, 'ring'], [6, 0, 'ring'],
+  [0, 1, 'ring', 'Super Corridor (MR-10)'], [1, 2, 'ring', 'Super Corridor (MR-10)'], [2, 3, 'ring', 'MR-10 Road'], [3, 4, 'ring', 'MR-10 Road'],
+  [4, 18, 'ring', 'Eastern Ring Road'], [18, 19, 'ring', 'Eastern Ring Road'], [19, 20, 'ring', 'Eastern Ring Road'], [20, 21, 'ring', 'Eastern Ring Road'],
+  [21, 23, 'ring', 'Ring Road South'], [23, 24, 'ring', 'Ring Road South'], [24, 26, 'ring', 'Western Ring Road'], [26, 27, 'ring', 'Western Ring Road'],
+  [27, 28, 'ring', 'Western Ring Road'], [28, 6, 'ring', 'Airport Road'], [6, 0, 'ring', 'Airport Road'],
   // MG Road (West -> East through Rajwada, Regal, Palasia, Saket, Khajrana)
-  [28, 8, 'mg'], [8, 11, 'mg'], [11, 13, 'mg'], [13, 17, 'mg'], [17, 19, 'mg'],
+  [28, 8, 'mg', 'MG Road'], [8, 11, 'mg', 'MG Road'], [11, 13, 'mg', 'MG Road'], [13, 17, 'mg', 'MG Road'], [17, 19, 'mg', 'Khajrana Road'],
   // Food streets (Sarafa & 56 Dukan)
-  [9, 10, 'food'], [13, 14, 'food'], [14, 15, 'food'],
+  [9, 10, 'food', 'Sarafa Bazaar Rd'], [13, 14, 'food', '56 Dukan Marg'], [14, 15, 'food', '56 Dukan Marg'],
   // Inner city arterials & connectors
-  [6, 7, 'st'], [7, 8, 'st'], [7, 29, 'st'], [29, 2, 'st'], [29, 11, 'st'], [29, 15, 'st'],
-  [8, 10, 'st'], [10, 12, 'st'], [11, 12, 'st'], [12, 22, 'st'], [22, 20, 'st'], [22, 23, 'st'],
-  [15, 18, 'st'], [16, 3, 'st'], [17, 15, 'st'], [17, 20, 'st'], [27, 9, 'st'], [9, 30, 'st'],
-  [10, 30, 'st'], [30, 24, 'st'], [30, 26, 'st'], [12, 30, 'st'], [1, 7, 'st'], [14, 17, 'st'],
+  [6, 7, 'st', 'Subhash Marg'], [7, 8, 'st', 'Subhash Marg'], [7, 29, 'st', 'Banganga Road'], [29, 2, 'st', 'MR-10 Link Rd'],
+  [29, 11, 'st', 'Race Course Rd'], [29, 15, 'st', 'MR-9 Road'], [8, 10, 'st', 'Rajwada Chowk Rd'], [10, 12, 'st', 'Jawahar Marg'],
+  [11, 12, 'st', 'RNT Marg'], [12, 22, 'st', 'Sapna Sangeeta Rd'], [22, 20, 'st', 'Pipliyahana Rd'], [22, 23, 'st', 'Khandwa Road'],
+  [15, 18, 'st', 'MR-9 Road'], [16, 3, 'st', 'Meghdoot Link Rd'], [17, 15, 'st', 'Saket Nagar Rd'], [17, 20, 'st', 'Bengali Link Rd'],
+  [27, 9, 'st', 'Dhar Road'], [9, 30, 'st', 'Cloth Market Rd'], [10, 30, 'st', 'Collectorate Rd'], [30, 24, 'st', 'Bhawarkuan Link Rd'],
+  [30, 26, 'st', 'Annapurna Road'], [12, 30, 'st', 'Chhavni Road'], [1, 7, 'st', 'Aerodrome Link Rd'], [14, 17, 'st', 'New Palasia Rd'],
 ];
 const AB_CHAIN = [25, 24, 22, 13, 15, 16, 4, 5];
 const ADJ = NODES.map(() => []);
 const EDGE_MAP = new Map();
-EDGES.forEach(([a, b, kind]) => {
+EDGES.forEach(([a, b, kind, name]) => {
   const L = Math.hypot(NODES[b][0] - NODES[a][0], NODES[b][1] - NODES[a][1]);
-  ADJ[a].push({ to: b, L, kind }); ADJ[b].push({ to: a, L, kind });
-  EDGE_MAP.set(a + ',' + b, { L, kind }); EDGE_MAP.set(b + ',' + a, { L, kind });
+  const rname = name || 'Indore Road';
+  ADJ[a].push({ to: b, L, kind, name: rname }); ADJ[b].push({ to: a, L, kind, name: rname });
+  EDGE_MAP.set(a + ',' + b, { L, kind, name: rname }); EDGE_MAP.set(b + ',' + a, { L, kind, name: rname });
 });
+function roadNameBetween(ax, az, bx, bz){
+  let ia = -1, ib = -1, da = 400, db = 400;
+  for (let i = 0; i < NODES.length; i++){
+    const d1 = (NODES[i][0] - ax) ** 2 + (NODES[i][1] - az) ** 2; if (d1 < da){ da = d1; ia = i; }
+    const d2 = (NODES[i][0] - bx) ** 2 + (NODES[i][1] - bz) ** 2; if (d2 < db){ db = d2; ib = i; }
+  }
+  const e = ia >= 0 && ib >= 0 ? EDGE_MAP.get(ia + ',' + ib) : null;
+  if (e) return e.name;
+  // fallback: closest edge to midpoint
+  const mx = (ax + bx) * .5, mz = (az + bz) * .5;
+  let best = 'Indore Road', bd = 1e18;
+  for (let i = 0; i < EDGES.length; i++){
+    const ed = EDGES[i], p = NODES[ed[0]], q = NODES[ed[1]];
+    const d2 = distSegSq(mx, mz, p[0], p[1], q[0], q[1]);
+    if (d2 < bd){ bd = d2; best = ed[3] || 'Indore Road'; }
+  }
+  return best;
+}
 const KANH_RIVER = [[-75, 405], [-60, 280], [-48, 155], [-58, 55], [-55, -20], [-42, -135], [-65, -255], [-92, -405]];
 
 function distSegSq(px, pz, ax, az, bx, bz){

@@ -728,21 +728,36 @@ function setupRaceArrows(){
     RACE_ARROWS.push(m);
   }
 }
-function updateNavArrows(){
+const NAV_ICONS = {
+  straight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V5"/><path d="M6 11l6-6 6 6"/></svg>',
+  left: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 20v-7a4 4 0 0 0-4-4H5"/><path d="M10 4L5 9l5 5"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20v-7a4 4 0 0 1 4-4h8"/><path d="M14 4l5 5-5 5"/></svg>',
+  slightL: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 20v-6l-8-8"/><path d="M7 13V6h7"/></svg>',
+  slightR: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20v-6l8-8"/><path d="M17 13V6h-7"/></svg>',
+  uturn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 20V9a5 5 0 0 0-10 0v8"/><path d="M3 13l4 4 4-4"/></svg>',
+  dest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.5-6-10a6 6 0 1 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2.2" fill="currentColor"/></svg>',
+};
+const NAV_ST = { uturnT: 0, lastIcon: '' };
+function updateNavArrows(dt){
   const pos = curPos(), hudEl = $('turnHud');
   const isRace = G.mission && G.mission.id === 'race' && G.mission.pcp < G.mission.cps.length;
-  let target = null, nextTarget = null;
+  // Build stable route polyline: segStart -> target -> nextTarget
+  let segStart = null, target = null, nextTarget = null;
   if (isRace){
-    target = G.mission.cps[G.mission.pcp];
-    nextTarget = G.mission.cps[G.mission.pcp + 1] || null;
+    const m = G.mission;
+    segStart = m.pcp > 0 ? m.cps[m.pcp - 1] : m.start;
+    target = m.cps[m.pcp];
+    nextTarget = m.cps[m.pcp + 1] || null;
   } else if (G.gps && G.gps.length){
     let idx = 0;
-    while (idx < G.gps.length - 1 && Math.hypot(G.gps[idx][0] - pos.x, G.gps[idx][1] - pos.z) < 18) idx++;
-    target = G.gps[idx]; nextTarget = G.gps[idx + 1] || null;
+    while (idx < G.gps.length - 1 && Math.hypot(G.gps[idx][0] - pos.x, G.gps[idx][1] - pos.z) < 20) idx++;
+    segStart = idx > 0 ? G.gps[idx - 1] : [pos.x, pos.z];
+    target = G.gps[idx];
+    nextTarget = G.gps[idx + 1] || null;
   } else if (DEST.on){
-    target = [DEST.x, DEST.z];
+    segStart = [pos.x, pos.z]; target = [DEST.x, DEST.z];
   } else if (G.wp){
-    target = G.wp;
+    segStart = [pos.x, pos.z]; target = G.wp;
   }
   if (!target || G.state !== 'drive'){
     hudEl.classList.add('hidden');
@@ -750,45 +765,75 @@ function updateNavArrows(){
     return;
   }
   hudEl.classList.remove('hidden');
-  const dx = target[0] - pos.x, dz = target[1] - pos.z, dist = Math.hypot(dx, dz) || 1;
-  // Preview upcoming turn when approaching a checkpoint/corner
-  let aimX = target[0], aimZ = target[1];
-  if (nextTarget && dist < 36){ aimX = nextTarget[0]; aimZ = nextTarget[1]; }
-  const want = Math.atan2(aimX - pos.x, aimZ - pos.z);
-  const rel = angDiff(pos.th, want); // + = left, - = right (Three.js Y-up: th=0 is +Z, +th turns left toward +X)
-  const deg = Math.round(-rel * 180 / Math.PI);
-  $('turnArr').style.transform = `rotate(${deg}deg)`;
-  const ad = Math.abs(deg);
-  let label = 'SEEDHA', col = '#00e5ff';
-  if (ad > 135){ label = 'U-TURN'; col = '#ff5252'; }
-  else if (ad > 62){ label = deg > 0 ? 'SHARP RIGHT' : 'SHARP LEFT'; col = '#ff6d00'; }
-  else if (ad > 24){ label = deg > 0 ? 'RIGHT MODO' : 'LEFT MODO'; col = '#ffeb3b'; }
-  else if (isRace && nextTarget && dist < 55){
-    const turnNext = angDiff(Math.atan2(dx, dz), Math.atan2(nextTarget[0] - target[0], nextTarget[1] - target[1]));
-    const nd = -turnNext * 180 / Math.PI;
-    if (Math.abs(nd) > 28){ label = nd > 0 ? 'AAGE RIGHT' : 'AAGE LEFT'; col = '#ffeb3b'; }
+  const toDx = target[0] - pos.x, toDz = target[1] - pos.z, dist = Math.hypot(toDx, toDz) || 1;
+  // Current road direction (stable, from route geometry — not jittery car heading!)
+  let rdx = target[0] - segStart[0], rdz = target[1] - segStart[1], rL = Math.hypot(rdx, rdz);
+  if (rL < 8){ rdx = toDx; rdz = toDz; rL = dist; }
+  const roadYaw = Math.atan2(rdx, rdz);
+  const curRoad = roadNameBetween(segStart[0], segStart[1], target[0], target[1]);
+  // Check if car is genuinely facing backwards (>125 deg off road) for >0.45s
+  const backOff = Math.abs(angDiff(pos.th, Math.atan2(toDx, toDz))) > 2.2 && dist > 22;
+  NAV_ST.uturnT = backOff ? Math.min(1, NAV_ST.uturnT + (dt || .016)) : Math.max(0, NAV_ST.uturnT - (dt || .016) * 2.5);
+
+  // Format smooth rounded distance like Google Maps
+  const rDist = dist < 25 ? 'Now' : dist < 100 ? (Math.round(dist / 5) * 5) + ' m' : (Math.round(dist / 10) * 10) + ' m';
+  let icon = 'straight', topLine = `${rDist} • Continue straight`, mainLine = `on ${curRoad}`;
+  let isUturn = false;
+  if (NAV_ST.uturnT > .45){
+    icon = 'uturn'; topLine = `${rDist} • Make a U-turn`; mainLine = `towards ${curRoad}`; isUturn = true;
+  } else if (nextTarget){
+    const ndx = nextTarget[0] - target[0], ndz = nextTarget[1] - target[1];
+    const nextRoad = roadNameBetween(target[0], target[1], nextTarget[0], nextTarget[1]);
+    // Pure road-to-road turn angle (100% stable regardless of car steering wiggle!)
+    const turnRad = angDiff(roadYaw, Math.atan2(ndx, ndz));
+    const deg = -turnRad * 180 / Math.PI; // + = right, - = left
+    const ad = Math.abs(deg);
+    if (ad < 22){
+      icon = 'straight';
+      topLine = `${rDist} • Continue straight`;
+      mainLine = nextRoad !== curRoad ? `onto ${nextRoad}` : `on ${curRoad}`;
+    } else if (ad < 55){
+      icon = deg > 0 ? 'slightR' : 'slightL';
+      topLine = `${rDist} • ${deg > 0 ? 'Keep right' : 'Keep left'}`;
+      mainLine = `onto ${nextRoad}`;
+    } else if (ad < 130){
+      icon = deg > 0 ? 'right' : 'left';
+      topLine = `${rDist} • ${deg > 0 ? 'Turn right' : 'Turn left'}`;
+      mainLine = `onto ${nextRoad}`;
+    } else {
+      icon = 'uturn';
+      topLine = `${rDist} • Sharp ${deg > 0 ? 'right' : 'left'}`;
+      mainLine = `onto ${nextRoad}`;
+    }
+  } else {
+    icon = dist < 40 ? 'dest' : 'straight';
+    topLine = dist < 25 ? 'Arriving' : `${rDist} • Straight ahead`;
+    mainLine = curRoad;
   }
-  hudEl.style.borderColor = col;
-  setTxt('turnTxt', label);
-  setTxt('turnDist', Math.round(dist) + ' m');
-  // 3D glowing road chevrons leading from car toward target (and bending into next turn!)
-  const ux = dx / dist, uz = dz / dist, yaw1 = Math.atan2(ux, uz);
+  hudEl.classList.toggle('uturn', isUturn);
+  if (NAV_ST.lastIcon !== icon){ NAV_ST.lastIcon = icon; $('turnArr').innerHTML = NAV_ICONS[icon]; }
+  setTxt('turnDist', topLine);
+  setTxt('turnTxt', mainLine);
+
+  // Road-centerline-snapped 3D chevrons (no sideways sliding when car wiggles!)
+  const ux = rdx / rL, uz = rdz / rL;
+  const proj = clamp((pos.x - segStart[0]) * ux + (pos.z - segStart[1]) * uz, 0, rL);
   for (let i = 0; i < RACE_ARROWS.length; i++){
-    const a = RACE_ARROWS[i], stepD = 12 + i * 11;
-    const pulse = .45 + .55 * Math.max(0, Math.sin(G.t * 8 - i * .9));
-    if (stepD < dist - 4){
+    const a = RACE_ARROWS[i], s = proj + 14 + i * 12;
+    const pulse = .5 + .5 * Math.max(0, Math.sin(G.t * 7 - i * .9));
+    if (s < rL - 5){
       a.visible = true;
-      a.position.set(pos.x + ux * stepD, .32, pos.z + uz * stepD);
-      a.rotation.y = yaw1;
-      a.material.opacity = (isRace ? .95 : .7) * pulse;
-    } else if (isRace && nextTarget){
-      const rem = stepD - dist;
+      a.position.set(segStart[0] + ux * s, .3, segStart[1] + uz * s);
+      a.rotation.y = roadYaw;
+      a.material.opacity = (isRace ? .95 : .72) * pulse;
+    } else if (nextTarget){
+      const rem = s - rL;
       const ndx = nextTarget[0] - target[0], ndz = nextTarget[1] - target[1], nL = Math.hypot(ndx, ndz) || 1;
       a.visible = rem < nL - 6;
       if (a.visible){
-        a.position.set(target[0] + (ndx / nL) * rem, .32, target[1] + (ndz / nL) * rem);
+        a.position.set(target[0] + (ndx / nL) * rem, .3, target[1] + (ndz / nL) * rem);
         a.rotation.y = Math.atan2(ndx, ndz);
-        a.material.opacity = .95 * pulse;
+        a.material.opacity = (isRace ? .95 : .72) * pulse;
       }
     } else {
       a.visible = false;
@@ -942,7 +987,7 @@ function tick(now){
   // sound
   sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked); sfx.rain(WORLD.rainK);
   let cd = 1e9; for (const c of COPS) if (c.active) cd = Math.min(cd, Math.hypot(c.x - pos.x, c.z - pos.z)); sfx.siren(cd < 1e8 ? clamp(1 - cd / 220, .15, 1) : 0, G.t);
-  updateHUD(dt); updateZone(dt); drawMinimap(); updateNavArrows();
+  updateHUD(dt); updateZone(dt); drawMinimap(); updateNavArrows(dt);
   G.saveT += dt; if (G.saveT > 8 && G.dirty){ G.saveT = 0; G.dirty = false; persist(); }
   renderer.render(scene, camera);
 }

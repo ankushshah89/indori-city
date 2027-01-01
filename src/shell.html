@@ -51,11 +51,13 @@
   #nitroBar,#hpBar{width:clamp(90px,14vw,160px);height:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.4);border-radius:6px;margin-top:4px;margin-left:auto;overflow:hidden}
   #nitroFill{height:100%;width:100%;background:linear-gradient(90deg,#ff9100,#ffd54f)}
   #hpFill{height:100%;width:100%;background:linear-gradient(90deg,#43a047,#7dff8a);transition:width .15s}
-  #turnHud{position:absolute;left:50%;top:10.5vh;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:rgba(8,14,24,.78);border:2px solid #00e5ff;border-radius:16px;padding:6px 16px;box-shadow:0 6px 22px rgba(0,0,0,.65),0 0 18px rgba(0,229,255,.28);backdrop-filter:blur(6px)}
-  #turnArr{width:42px;height:42px;display:flex;align-items:center;justify-content:center;font-size:32px;line-height:1;color:#ffeb3b;text-shadow:0 0 12px rgba(255,235,59,.85);transition:transform .08s linear}
-  #turnInfo{text-align:left;line-height:1.15}
-  #turnTxt{font:900 clamp(13px,2vw,18px) "Trebuchet MS",sans-serif;color:#fff;letter-spacing:.04em}
-  #turnDist{font:800 clamp(11px,1.6vw,14px) "Trebuchet MS",sans-serif;color:#00e5ff}
+  #turnHud{position:absolute;left:50%;top:10vh;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:#137333;border:2px solid rgba(255,255,255,.25);border-radius:14px;padding:9px 18px 9px 14px;box-shadow:0 8px 26px rgba(0,0,0,.55);min-width:clamp(210px,28vw,310px);max-width:84vw;transition:background .25s}
+  #turnHud.uturn{background:#b3261e}
+  #turnArr{width:40px;height:40px;flex:0 0 40px;display:flex;align-items:center;justify-content:center;color:#fff}
+  #turnArr svg{width:38px;height:38px;display:block}
+  #turnInfo{text-align:left;line-height:1.2;min-width:0}
+  #turnDist{font:800 clamp(11px,1.5vw,14px) "Trebuchet MS",sans-serif;color:#c8f7d6;letter-spacing:.02em}
+  #turnTxt{font:900 clamp(14px,2vw,19px) "Trebuchet MS",sans-serif;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sbars{display:flex;flex-direction:column;gap:5px;max-width:290px;margin:10px auto 0;font-size:11px;color:#e6d5b8}
   .srow{display:flex;align-items:center;gap:8px}
   .srow span{width:64px;text-align:right;font-weight:800;text-transform:uppercase;letter-spacing:.06em;font-size:10px}
@@ -99,7 +101,7 @@
   <div id="stars"></div>
   <div id="clock"></div>
   <div id="obj" class="hidden"></div>
-  <div id="turnHud" class="hidden"><div id="turnArr">▲</div><div id="turnInfo"><div id="turnTxt">SEEDHA</div><div id="turnDist">0 m</div></div></div>
+  <div id="turnHud" class="hidden"><div id="turnArr"></div><div id="turnInfo"><div id="turnDist"></div><div id="turnTxt"></div></div></div>
   <div id="toast"></div>
   <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
   <div id="prompt" class="hidden"></div>
