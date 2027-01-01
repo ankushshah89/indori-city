@@ -1155,29 +1155,34 @@ function buildHeroCar(color, plate, opts){
 class Car {
   constructor(model, o){
     o = o || {};
-    this.m = model; this.x = 0; this.z = 0; this.y = 0; this.th = 0; this.vx = 0; this.vz = 0; this.vf = 0; this.vl = 0; this.steer = 0; this.spin = 0;
+    this.m = model; this.x = 0; this.z = 0; this.y = 0; this.vy = 0; this.th = 0; this.vx = 0; this.vz = 0; this.vf = 0; this.vl = 0; this.steer = 0; this.spin = 0;
     this.maxV = o.maxV || 38; this.acc = o.acc || 14; this.brk = o.brk || 28; this.grip = o.grip || 9; this.turn = o.turn || 1; this.mass = o.mass || 1.4; this.armor = o.armor || 1;
     this.is2W = typeof IS_2W === 'function' ? IS_2W(o.kind) : false;
     this.ctl = { thr: 0, brk: 0, st: 0, hb: 0, nitro: 0 };
     this.wrot = 0; this.roll = 0; this.pitch = 0; this.impact = 0; this.drift = 0; this.speed = 0; this.r = 1.0; this.off = 1.25; this._waterT = 0;
+    this.air = false; this.airT = 0; this.airX = 0; this.airZ = 0; this.lastJump = null; this.justLaunched = false;
   }
-  place(x, z, th){ this.x = x; this.z = z; this.th = th; this.vx = this.vz = this.vf = this.vl = 0; this.spin = 0; this._waterT = 0; this.y = groundAt(x, z); this.sync(0); }
+  place(x, z, th){ this.x = x; this.z = z; this.th = th; this.vx = this.vz = this.vf = this.vl = this.vy = 0; this.spin = 0; this._waterT = 0; this.air = false; this.airT = 0; this.y = groundAt(x, z); this.sync(0); }
   step(dt){
     const c = this.ctl, fx = Math.sin(this.th), fz = Math.cos(this.th), rx = -fz, rz = fx;
     let vf = this.vx * fx + this.vz * fz, vl = this.vx * rx + this.vz * rz;
     const nit = c.nitro ? 1 : 0, max = this.maxV * (nit ? 1.3 : 1), acc = this.acc * (nit ? 1.7 : 1);
-    if (c.thr > 0){ if (vf < -.3) vf = Math.min(0, vf + this.brk * dt); else if (vf < max) vf += acc * c.thr * dt * clamp(1.2 - vf / max, .12, 1); }
-    if (c.brk > 0){ if (vf > .3) vf = Math.max(0, vf - this.brk * dt * c.brk); else if (vf > -12) vf -= 12 * dt * c.brk; }
-    if (vf > max) vf -= (vf - max) * 1.2 * dt;
-    vf -= vf * (.05 + .0018 * Math.abs(vf)) * dt;
-    if (!c.thr && !c.brk){ const rl = 2.2 * dt; vf = Math.abs(vf) < rl ? 0 : vf - Math.sign(vf) * rl; }
-    let grip = this.grip;
-    if (c.hb){ grip = Math.max(1.2, this.grip * .18); const hbB = 5 * dt; vf = Math.abs(vf) < hbB ? 0 : vf - Math.sign(vf) * hbB; }
-    vl *= Math.exp(-grip * dt);
+    if (!this.air){
+      if (c.thr > 0){ if (vf < -.3) vf = Math.min(0, vf + this.brk * dt); else if (vf < max) vf += acc * c.thr * dt * clamp(1.2 - vf / max, .12, 1); }
+      if (c.brk > 0){ if (vf > .3) vf = Math.max(0, vf - this.brk * dt * c.brk); else if (vf > -12) vf -= 12 * dt * c.brk; }
+      if (vf > max) vf -= (vf - max) * 1.2 * dt;
+      vf -= vf * (.05 + .0018 * Math.abs(vf)) * dt;
+      if (!c.thr && !c.brk){ const rl = 2.2 * dt; vf = Math.abs(vf) < rl ? 0 : vf - Math.sign(vf) * rl; }
+      let grip = this.grip;
+      if (c.hb){ grip = Math.max(1.2, this.grip * .18); const hbB = 5 * dt; vf = Math.abs(vf) < hbB ? 0 : vf - Math.sign(vf) * hbB; }
+      vl *= Math.exp(-grip * dt);
+    } else {
+      vf *= Math.exp(-.18 * dt); vl *= Math.exp(-.5 * dt);
+    }
     if (c.hold){ vf = 0; vl = 0; }
     const sp = Math.abs(vf), maxSt = lerp(.62, .22, clamp(sp / 42, 0, 1)) * this.turn;
     this.steer += (c.st * maxSt - this.steer) * Math.min(1, dt * (6.5 + this.turn * 1.2));
-    let yaw = -(vf / 2.6) * Math.tan(this.steer) * (c.hb ? 1.4 : 1);
+    let yaw = this.air ? 0 : -(vf / 2.6) * Math.tan(this.steer) * (c.hb ? 1.4 : 1);
     this.vx = fx * vf + rx * vl; this.vz = fz * vf + rz * vl;
     this.th += (yaw + this.spin) * dt; this.spin *= Math.exp(-4 * dt);
     this.x += this.vx * dt; this.z += this.vz * dt;
@@ -1190,17 +1195,46 @@ class Car {
       this._waterT = 0;
     }
     this.vf = vf; this.vl = vl; this.speed = Math.hypot(this.vx, this.vz);
-    this.drift = Math.abs(vl) > 3.5 && sp > 9 ? Math.abs(vl) : 0;
+    this.drift = !this.air && Math.abs(vl) > 3.5 && sp > 9 ? Math.abs(vl) : 0;
     this.impact = resolveCar(this);
-    this.y = lerp(this.y, groundAt(this.x, this.z), Math.min(1, dt * 12));
+    // Vertical stunt ramp & airtime physics
+    const gY = groundAt(this.x, this.z);
+    const rm = typeof rampAt === 'function' ? rampAt(this.x, this.z) : null;
+    const surfY = rm ? gY + rm.h : gY;
+    this.justLaunched = false;
+    if (this.air || this.y > surfY + .22 || this.vy > .5){
+      if (!this.air){ this.air = true; this.airT = .01; this.airX = this.x; this.airZ = this.z; }
+      this.vy -= 17.5 * dt;
+      this.y += this.vy * dt;
+      this.airT += dt;
+      this.pitch = lerp(this.pitch, clamp(-this.vy * .034, -.36, .22), Math.min(1, dt * 6));
+      if (this.y <= surfY){
+        this.y = surfY;
+        if (this.airT > .32){
+          const dist = Math.round(Math.hypot(this.x - this.airX, this.z - this.airZ));
+          if (dist >= 6) this.lastJump = { dist, airT: this.airT };
+        }
+        this.vy = 0; this.air = false; this.airT = 0;
+      }
+    } else if (rm && rm.h > .08){
+      this.y = Math.max(this.y, surfY);
+      const vRamp = this.vx * rm.fx + this.vz * rm.fz;
+      this.pitch = lerp(this.pitch, vRamp >= 0 ? -Math.atan(rm.slope) : Math.atan(rm.slope), Math.min(1, dt * 18));
+      if (rm.u > rm.L * .22 && vRamp > 8){
+        this.vy = clamp(vRamp * rm.slope * 2.15, 7.5, 19.5);
+        this.air = true; this.airT = .01; this.airX = this.x; this.airZ = this.z; this.justLaunched = true;
+      }
+    } else {
+      this.y = lerp(this.y, surfY, Math.min(1, dt * 12));
+      const pitchTarget = (c.brk && vf > 1 ? .045 : 0) - (c.thr && vf < max * .6 ? (this.is2W && nit ? .085 : .025) : 0);
+      this.pitch = lerp(this.pitch, clamp(pitchTarget, -.09, .05), Math.min(1, dt * 5));
+    }
     this.wrot += vf * dt / .35;
     const rollTarget = this.is2W ? clamp(yaw * vf * .036, -.32, .32) : clamp(-yaw * vf * .012, -.09, .09);
     this.roll = lerp(this.roll, rollTarget, Math.min(1, dt * (this.is2W ? 8 : 6)));
-    const pitchTarget = (c.brk && vf > 1 ? .045 : 0) - (c.thr && vf < max * .6 ? (this.is2W && nit ? .085 : .025) : 0);
-    this.pitch = lerp(this.pitch, clamp(pitchTarget, -.09, .05), Math.min(1, dt * 5));
     // Pothole suspension jolt & realistic road feedback (O(1) spatial grid query)
     this._phCd = Math.max(0, (this._phCd || 0) - dt);
-    if (this._phCd <= 0 && this.speed > 4.5 && typeof queryPotholes === 'function'){
+    if (!this.air && this._phCd <= 0 && this.speed > 4.5 && typeof queryPotholes === 'function'){
       const nearPh = queryPotholes(this.x, this.z);
       if (nearPh){
         for (let i = 0; i < nearPh.length; i++){
@@ -1226,7 +1260,7 @@ class Car {
   }
   sync(){
     const m = this.m;
-    const trot = m.isCow && this.speed > .4 ? Math.sin(this.wrot * .85) : 0;
+    const trot = m.isCow && !this.air && this.speed > .4 ? Math.sin(this.wrot * .85) : 0;
     m.root.position.set(this.x, this.y + Math.abs(trot) * .11, this.z); m.root.rotation.y = this.th;
     m.body.rotation.z = this.roll + trot * .07; m.body.rotation.x = this.pitch + Math.abs(trot) * .04;
     for (const w of m.wheels){ w.spin.rotation.x = this.wrot; if (w.front) w.steer.rotation.y = -this.steer * 1.0; }
@@ -1641,9 +1675,12 @@ const VEH_SPECS = {
   auto:      { kind: 'auto',      name: 'Indori Auto 🛺',      trait: '🌀 Sharp Turns • Sawari Mode',  maxV: 25, acc: 15, brk: 24, grip: 11, turn: 1.45, armor: 1.45, mass: .65, r: .85, off: .7 },
   bus:       { kind: 'bus',       name: 'Indore iBus 🚌',      trait: '🦏 Unstoppable BRTS Tank',      maxV: 27, acc: 8, brk: 19, grip: 6.8, turn: .62, armor: .3, mass: 4.5, r: 1.35, off: 3.6 },
   cow:       { kind: 'cow',       name: 'Gau Mata Express 🐄', trait: '🐄 Slow • Holy Armor • H=Moo!', maxV: 19, acc: 13, brk: 26, grip: 13, turn: 1.55, armor: .45, mass: 2.2, r: .9, off: .65 },
+  tractor:   { kind: 'tractor',   name: 'Swaraj Tractor 🚜',   trait: '💪 Heavy Ramming Beast • Unstoppable', maxV: 30, acc: 14, brk: 24, grip: 10.5, turn: 1.1, armor: .22, mass: 5.0, r: 1.15, off: 1.2 },
+  goldcow:   { kind: 'goldcow',   name: 'Golden Gau Mata ✨🐄', trait: '✨ 2x Turbo Cow • Golden Aura!', maxV: 38, acc: 22, brk: 32, grip: 13.5, turn: 1.6, armor: .22, mass: 3.2, r: .95, off: .65 },
+  vip:       { kind: 'vip',       name: 'VIP Mantri SUV 🚓',   trait: '👑 VIP Beacon • Cops Respect You!', maxV: 48, acc: 19.5, brk: 33, grip: 11.2, turn: 1.08, armor: .38, mass: 2.7, r: 1.08, off: 1.38 },
 };
-function cowRideGeo(){
-  const W = 0xf0eae0, P = 0xd9a296, B = 0x2a2420, H = 0x3b3530, parts = [];
+function cowRideGeo(gold){
+  const W = gold ? 0xffd54f : 0xf0eae0, P = gold ? 0xffab00 : 0xd9a296, B = gold ? 0xff6f00 : 0x2a2420, H = gold ? 0xff8f00 : 0x3b3530, parts = [];
   // Sculpted organic Indian Zebu cow (barrel body, hump, dewlap, curved lyre horns, hooves, tufted tail!)
   const bodyG = new THREE.CapsuleGeometry(.42, 1.02, 6, 12); bodyG.rotateX(Math.PI / 2); bodyG.scale(.92, 1.0, 1.0);
   parts.push({ g: at(bodyG, 0, 1.06, 0), c: W });
@@ -1671,18 +1708,53 @@ function cowRideGeo(){
   parts.push({ g: tubeG([[0, 1.24, -.86], [0, 1.02, -.98], [.03, .64, -1.00], [.05, .44, -.98]], .024, 10, 6), c: W });
   parts.push({ g: at(new THREE.ConeGeometry(.052, .18, 6), .05, .36, -.98), c: B });
   const patchG = sphG(.37, 10, 8); patchG.scale(.96, .75, 1.1);
-  parts.push({ g: at(patchG, .06, 1.14, -.16), c: 0x9e7a62 });
+  parts.push({ g: at(patchG, .06, 1.14, -.16), c: gold ? 0xfff59d : 0x9e7a62 });
   // Sculpted Bhiya riding proudly on top!
   const torsoG = cylG(.19, .15, .50, 10); torsoG.scale(1.12, 1, .64);
-  parts.push({ g: at(torsoG, 0, 1.76, -.12), c: 0xff6f00 });
+  parts.push({ g: at(torsoG, 0, 1.76, -.12), c: gold ? 0xd50000 : 0xff6f00 });
   parts.push({ g: at(sphG(.135, 10, 8), 0, 2.16, -.10), c: 0xb07546 });
   parts.push({ g: at(sphG(.144, 10, 6, 0, Math.PI * 2, 0, Math.PI * .58), 0, 2.18, -.11), c: 0x18120e });
   parts.push({ g: at(boxG(.18, .046, .04), 0, 2.17, .03), c: 0x111111 });
   for (const sx of [-1, 1]){
     parts.push({ g: tubeG([[sx * .18, 1.50, -.12], [sx * .42, 1.34, -.04], [sx * .40, .96, -.08]], .064, 8, 6), c: 0x1a2639 });
-    parts.push({ g: tubeG([[sx * .22, 1.92, -.10], [sx * .26, 1.76, .16], [sx * .16, 1.58, .38]], .048, 8, 6), c: 0xff6f00 });
+    parts.push({ g: tubeG([[sx * .22, 1.92, -.10], [sx * .26, 1.76, .16], [sx * .16, 1.58, .38]], .048, 8, 6), c: gold ? 0xd50000 : 0xff6f00 });
   }
-  return { body: mergeParts(parts), lights: mergeLights([[at(sphG(.03, 6, 6), .05, 1.24, 1.48), 0x222222], [at(sphG(.03, 6, 6), -.05, 1.24, 1.48), 0x222222]]) };
+  return { body: mergeParts(parts), lights: mergeLights([[at(sphG(.03, 6, 6), .05, 1.24, 1.48), gold ? 0xffee58 : 0x222222], [at(sphG(.03, 6, 6), -.05, 1.24, 1.48), gold ? 0xffee58 : 0x222222]]) };
+}
+function tractorGeo(){
+  const G = 0x1565c0, R = 0x222428, Y = 0xffca28, parts = [];
+  parts.push({ g: at(boxG(.9, .75, 2.2), 0, 1.12, .55), c: G }, { g: at(boxG(.96, .18, 2.25), 0, 1.52, .55), c: 0xf5f5f5 });
+  parts.push({ g: at(boxG(.88, .65, .14), 0, 1.12, 1.66), c: 0x222222 });
+  parts.push({ g: at(cylG(.06, .06, 1.35, 8), .32, 2.05, .95), c: 0x333333 });
+  parts.push({ g: at(boxG(1.85, .28, .9), 0, 1.35, -.85), c: G }, { g: at(boxG(.55, .15, .5), 0, 1.52, -.85), c: 0x1a1a1a });
+  for (const sx of [-.68, .68]) parts.push({ g: at(cylG(.05, .05, 1.35, 6), sx, 2.05, -1.1), c: Y });
+  parts.push({ g: at(boxG(1.5, .08, .75), 0, 2.72, -.92), c: Y });
+  const rw = rotG(cylG(.76, .76, .42, 14), 0, 0, Math.PI / 2), rr2 = rotG(cylG(.40, .40, .45, 10), 0, 0, Math.PI / 2);
+  const fw = rotG(cylG(.44, .44, .26, 12), 0, 0, Math.PI / 2), fr2 = rotG(cylG(.24, .24, .28, 10), 0, 0, Math.PI / 2);
+  for (const sx of [-.98, .98]){ parts.push({ g: at(rw.clone(), sx, .76, -.85), c: R }, { g: at(rr2.clone(), sx, .76, -.85), c: Y }); }
+  for (const sx of [-.72, .72]){ parts.push({ g: at(fw.clone(), sx, .44, 1.35), c: R }, { g: at(fr2.clone(), sx, .44, 1.35), c: Y }); }
+  parts.push({ g: at(boxG(.42, .52, .24), 0, 1.85, -.85), c: 0xff6f00 }, { g: at(new THREE.SphereGeometry(.14, 8, 6), 0, 2.26, -.85), c: 0xb07546 });
+  return { body: mergeParts(parts), lights: mergeLights([[at(boxG(.16, .16, .1), .48, 1.25, 1.66), 0xfff3c4], [at(boxG(.16, .16, .1), -.48, 1.25, 1.66), 0xfff3c4], [at(boxG(.18, .12, .08), .65, 1.4, -1.3), 0xff2222], [at(boxG(.18, .12, .08), -.65, 1.4, -1.3), 0xff2222]]) };
+}
+const NEON_STYLES = [
+  { id: 'none',    name: 'Off',       col: 0x000000, cost: 0 },
+  { id: 'cyan',    name: '🩵 Cyan',    col: 0x00e5ff, cost: 200 },
+  { id: 'gold',    name: '💛 Gold',    col: 0xffd54f, cost: 250 },
+  { id: 'magenta', name: '💜 Neon',    col: 0xff17d4, cost: 300 },
+  { id: 'green',   name: '💚 Toxic',   col: 0x00ff6a, cost: 300 },
+  { id: 'rainbow', name: '🌈 RGB',     col: 0xff0080, cost: 500 },
+];
+const NEON_OBJ = { mesh: null, mat: null };
+function attachNeonTo(model, styleId){
+  if (!NEON_OBJ.mesh){
+    NEON_OBJ.mat = new THREE.MeshBasicMaterial({ map: glowT, color: 0x00e5ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    NEON_OBJ.mesh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 6.2).rotateX(-Math.PI / 2), NEON_OBJ.mat);
+    NEON_OBJ.mesh.position.set(0, .06, 0); NEON_OBJ.mesh.renderOrder = 2;
+  }
+  model.root.add(NEON_OBJ.mesh);
+  const st = NEON_STYLES.find(s => s.id === styleId);
+  if (!st || st.id === 'none'){ NEON_OBJ.mat.opacity = 0; NEON_OBJ.mesh.visible = false; }
+  else { NEON_OBJ.mesh.visible = true; NEON_OBJ.mat.color.setHex(st.col); NEON_OBJ.mat.opacity = .85; }
 }
 function buildDrivable(kind, color, plate){
   const k = kind === 'car' ? 'sedan' : (VEH_SPECS[kind] ? kind : 'swift');
@@ -1717,18 +1789,19 @@ function buildDrivable(kind, color, plate){
     const m = buildHeroCar(color ?? 0xf2f2f2, plate || 'MP09 DZIRE', { damageable: true });
     scene.add(m.root); return { model: m, spec };
   }
-  if (k === 'police' || k === 'suv'){
-    const isCop = k === 'police';
-    const stripe = isCop ? [{ g: at(boxG(1.96, .16, 4.2), 0, .82, 0), c: 0x1565c0 }] : null;
-    const m = buildHeroCar(isCop ? 0xf5f5f5 : (color ?? 0x111317), plate || (isCop ? 'MP09 POLICE' : 'MP09 THAR'), { suv: true, L: 4.6, W: 1.9, lightbar: isCop, stripe, damageable: true });
+  if (k === 'police' || k === 'suv' || k === 'vip'){
+    const isCop = k === 'police', isVip = k === 'vip';
+    const stripe = isCop ? [{ g: at(boxG(1.96, .16, 4.2), 0, .82, 0), c: 0x1565c0 }] : (isVip ? [{ g: at(boxG(1.96, .09, 4.25), 0, .82, 0), c: 0xffd54f }] : null);
+    const m = buildHeroCar(isCop ? 0xf5f5f5 : isVip ? 0x0b0c10 : (color ?? 0x111317), plate || (isCop ? 'MP09 POLICE' : isVip ? 'MP09 VIP01' : 'MP09 THAR'), { suv: true, L: 4.6, W: 1.9, lightbar: isCop || isVip, stripe, damageable: true });
     scene.add(m.root); return { model: m, spec };
   }
-  const g = k === 'cow' ? cowRideGeo() : k === 'auto' ? autoGeo() : k === 'scooter' ? scooterGeo() : k === 'evscooter' ? evScooterGeo() : k === 'splendor' ? splendorGeo() : k === 'pulsar' ? pulsarGeo() : k === 'bike' ? bikeGeo() : busGeo();
+  const g = k === 'cow' ? cowRideGeo(false) : k === 'goldcow' ? cowRideGeo(true) : k === 'tractor' ? tractorGeo() : k === 'auto' ? autoGeo() : k === 'scooter' ? scooterGeo() : k === 'evscooter' ? evScooterGeo() : k === 'splendor' ? splendorGeo() : k === 'pulsar' ? pulsarGeo() : k === 'bike' ? bikeGeo() : busGeo();
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  addContactShadow(root, k === 'bus' ? 2.6 : k === 'auto' ? 1.45 : k === 'cow' ? 1.15 : .78, k === 'bus' ? 11.8 : k === 'auto' ? 2.7 : 2.15);
+  addContactShadow(root, k === 'bus' ? 2.6 : k === 'tractor' ? 2.1 : k === 'auto' ? 1.45 : (k === 'cow' || k === 'goldcow') ? 1.15 : .78, k === 'bus' ? 11.8 : k === 'tractor' ? 3.4 : k === 'auto' ? 2.7 : 2.15);
   const bm = new THREE.Mesh(g.body, k === 'cow' ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .88 }) : VC_MAT()); bm.castShadow = bm.receiveShadow = true;
   const baseCol = new THREE.Color(IS_2W(k) ? (color ?? 0xe53935) : 0xffffff);
   bm.material.color.copy(baseCol);
+  if (k === 'goldcow'){ bm.material.metalness = .85; bm.material.roughness = .22; }
   body.add(bm);
   const lm = LIGHT_MAT(); VEH_LIGHT_MATS.push(lm);
   const lights = new THREE.Mesh(g.lights, lm); body.add(lights);
@@ -1738,7 +1811,7 @@ function buildDrivable(kind, color, plate){
     setColor(c){ if (IS_2W(k)) baseCol.set(c); this.apply(typeof G !== 'undefined' ? G.hp : 100); },
     reset(){ this.apply(100); }
   };
-  return { model: { root, body, wheels: [], isCow: k === 'cow', paintM: bm.material, lights: lm, bar: null, dmg }, spec };
+  return { model: { root, body, wheels: [], isCow: k === 'cow' || k === 'goldcow', paintM: bm.material, lights: lm, bar: null, dmg }, spec };
 }
 function disposeVehicleModel(m){
   if (!m || !m.root) return;

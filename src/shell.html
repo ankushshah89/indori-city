@@ -47,6 +47,26 @@
   #clock{position:absolute;right:2.2vw;top:calc(2vh + clamp(46px,8vw,78px));font:700 clamp(11px,1.8vw,16px) sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.38);padding:.2em .6em;border-radius:999px;border:1px solid rgba(255,255,255,.32)}
   #radio{position:absolute;right:2.2vw;top:calc(2vh + clamp(76px,11.5vw,112px));font:700 clamp(10px,1.5vw,14px) sans-serif;color:#ffe082;text-shadow:0 0 3px #000;pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.42);padding:.2em .65em;border-radius:999px;border:1px solid rgba(255,207,63,.42);white-space:nowrap}
   #radio.off{color:#bbb;border-color:rgba(255,255,255,.22)}
+  #garBtn{position:absolute;right:2.2vw;top:calc(2vh + clamp(104px,14.8vw,144px));font:800 clamp(10px,1.5vw,14px) sans-serif;color:#7dff8a;text-shadow:0 0 3px #000;pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.48);padding:.22em .7em;border-radius:999px;border:1px solid rgba(125,255,138,.5);white-space:nowrap}
+  #garBtn:hover{background:rgba(125,255,138,.18)}
+  #rankPill{position:absolute;right:2.2vw;top:calc(2vh + clamp(132px,18vw,176px));font:700 clamp(9px,1.3vw,12px) sans-serif;color:#ffd54f;text-shadow:0 0 3px #000;background:rgba(0,0,0,.4);padding:.16em .6em;border-radius:999px;border:1px solid rgba(255,213,79,.32);white-space:nowrap}
+  #comboHud{position:absolute;left:2vw;top:2.2vh;background:linear-gradient(135deg,rgba(255,109,0,.92),rgba(213,0,0,.88));border:2px solid #ffeb3b;border-radius:14px;padding:7px 14px;box-shadow:0 6px 22px rgba(255,109,0,.55);text-align:left;min-width:130px;transition:transform .12s}
+  #comboMult{font:900 clamp(16px,2.8vw,28px) "Arial Black",Impact,sans-serif;color:#ffeb3b;line-height:1;text-shadow:2px 2px 0 #000}
+  #comboPts{font:800 clamp(10px,1.4vw,13px) sans-serif;color:#fff;margin-top:2px}
+  #comboBar{height:4px;background:rgba(0,0,0,.4);border-radius:3px;margin-top:4px;overflow:hidden}
+  #comboFill{height:100%;width:100%;background:#ffeb3b}
+  #buffHud{position:absolute;left:2vw;top:calc(2.2vh + clamp(68px,10vw,92px));background:rgba(16,12,10,.78);border:1.5px solid #7dff8a;border-radius:12px;padding:5px 12px;font:800 clamp(11px,1.5vw,14px) sans-serif;color:#7dff8a;text-shadow:0 1px 4px #000;white-space:nowrap}
+  #eventHud{position:absolute;left:50%;top:calc(2vh + clamp(42px,6vw,56px));transform:translateX(-50%);background:rgba(10,18,32,.84);border:1.5px solid #00e5ff;border-radius:999px;padding:5px 14px;font:800 clamp(11px,1.5vw,14px) sans-serif;color:#80f0ff;text-shadow:0 1px 4px #000;white-space:nowrap;box-shadow:0 4px 16px rgba(0,229,255,.35)}
+  #flashOv{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:18;transition:opacity .12s}
+  .glist{display:flex;flex-direction:column;gap:8px;margin-top:10px;text-align:left}
+  .gitem{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:9px 12px}
+  .gitem b{color:#ffd54f;font-size:13px}
+  .gitem small{display:block;color:#d6c09e;font-size:11px;margin-top:2px}
+  .gbtn{font-weight:900;border:0;border-radius:999px;padding:6px 13px;background:linear-gradient(#ffcf3f,#ff8a00);color:#3a1000;font-size:12px;cursor:pointer;white-space:nowrap;font-family:inherit}
+  .gbtn.owned{background:linear-gradient(#43a047,#2e7d32);color:#fff}
+  .gbtn.max{background:rgba(255,255,255,.15);color:#aaa;cursor:default}
+  .ach{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:7px 11px;font-size:12px}
+  .ach.done{border-color:rgba(125,255,138,.55);background:rgba(125,255,138,.1)}
   #mm{position:absolute;left:2vw;bottom:2.2vh;width:clamp(175px,25vw,280px);height:clamp(175px,25vw,280px);border-radius:50%;box-shadow:0 0 0 3px rgba(0,0,0,.8),0 6px 20px rgba(0,0,0,.65);pointer-events:auto;cursor:pointer}
   #speedo{position:absolute;right:2.2vw;bottom:2.5vh;text-align:right;text-shadow:0 0 4px #000,2px 2px 0 #000}
   #vehTag{font:800 clamp(10px,1.4vw,13px) "Trebuchet MS",sans-serif;color:#ffd54f;letter-spacing:.03em;margin-bottom:2px}
@@ -99,14 +119,20 @@
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="flashOv"></div>
 
 <div id="hud" class="hidden">
   <canvas id="mm" width="560" height="560" aria-label="Open Indore City Map" tabindex="0"></canvas>
+  <div id="comboHud" class="hidden"><div id="comboMult">🔥 x2</div><div id="comboPts">+₹0</div><div id="comboBar"><div id="comboFill"></div></div></div>
+  <div id="buffHud" class="hidden"></div>
   <div id="money">₹0</div>
   <div id="stars"></div>
   <div id="clock" role="button" aria-label="Switch Day, Night, or Auto time" tabindex="0"></div>
   <div id="radio" role="button" aria-label="Switch Indori FM Radio station" tabindex="0"></div>
+  <div id="garBtn" role="button" aria-label="Open Bhiya Ka Garage" tabindex="0">🔧 Garage (U)</div>
+  <div id="rankPill">🏆 Naya Bhiya</div>
   <div id="obj" class="hidden"></div>
+  <div id="eventHud" class="hidden"></div>
   <div id="turnHud" class="hidden"><div id="turnArr"></div><div id="turnInfo"><div id="turnDist"></div><div id="turnTxt"></div></div></div>
   <div id="toast"></div>
   <div id="banner"><div id="bannerT"></div><div id="bannerS"></div></div>
@@ -191,14 +217,29 @@
       <div class="krow"><span class="key">B</span> Bribe Police</div>
       <div class="krow"><span class="key">E</span> Start Mission</div>
       <div class="krow"><span class="key">R</span> Repair / Reset Car</div>
+      <div class="krow"><span class="key">U</span> Bhiya Ka Garage</div>
       <div class="krow"><span class="key">T / G / V</span> Time • Radio • Mute</div>
     </div>
     <div class="mdiv"></div>
     <div class="help" style="font-size:12px">
       <b>Missions:</b> 🛵 Zomata/Swiggy (56 Dukan) &nbsp;•&nbsp; ⚡ Blinkit 8-Min (Saket / 2W pe <b>E</b>) &nbsp;•&nbsp; 🛺 Auto Sawari (Auto mein <b>E</b>)<br>
-      🏁 Pappu se Race (Rajwada) &nbsp;•&nbsp; 🚨 Police se Bhaago (Vijay Nagar) &nbsp;•&nbsp; 🪙 Coins &amp; 🍥 Jalebi
+      🚀 Stunt Ramps &nbsp;•&nbsp; 📷 Speed Traps &nbsp;•&nbsp; 🍲 Street Food Power-Ups (<b>E</b>) &nbsp;•&nbsp; 🔧 Garage Upgrades (<b>U</b>)
     </div>
     <div style="margin-top:16px"><button id="closeCtrl" type="button" class="btn" style="font-size:clamp(13px,2vw,17px);padding:.38em 1.6em">SAMJH GAYA ✓</button></div>
+  </div>
+</div>
+
+<div id="garOv" class="ov hidden" style="background:rgba(5,4,3,.78);z-index:27">
+  <div class="modal" style="width:min(580px,92vw)">
+    <div class="mhead">🔧 BHIYA KA GARAGE &amp; RANK</div>
+    <div id="garCash" class="pill" style="margin-bottom:10px">💰 ₹0</div>
+    <div class="trow" id="garTabs" style="margin-bottom:8px">
+      <button type="button" class="tbtn sel" data-gt="upg">⚡ Upgrades</button>
+      <button type="button" class="tbtn" data-gt="rides">🚗 Dream Rides</button>
+      <button type="button" class="tbtn" data-gt="rank">🏆 Rank &amp; Badges</button>
+    </div>
+    <div id="garBody" class="glist"></div>
+    <div style="margin-top:16px"><button id="closeGar" type="button" class="btn" style="font-size:clamp(13px,2vw,17px);padding:.38em 1.6em">WAPAS INDORE ▶</button></div>
   </div>
 </div>
 

@@ -124,11 +124,240 @@ function hudTimers(dt){
 }
 
 // ============================== GAME STATE ==============================
-const G = { state: 'loading', money: (save.money || (Object.keys(save.done || {}).length ? 0 : 250)), nitro: 1, hp: 100, wrecked: false, wanted: 0, heat: 0, evade: 0, bust: 0, onFoot: false, mapOpen: false, wp: null, mission: null, freeze: 0, zone: '', zoneCand: '', zoneHold: 0, crashCd: 0, hitCd: 0, vehCd: 0, driftScore: 0, driftIdle: 0, combo: 0, comboT: 0, saveT: 0, dirty: false, t: 0, hintT: 18, fps: 60, gps: null, gpsT: 0, markerCd: 0 };
-let PM, P, P_SPEC = { kind: 'sedan', name: 'MP09 Sedan', maxV: 38, acc: 14 }, RIVAL, COPS = [], PARKED = [], nearVeh = null;
+if (!save.upg) save.upg = { turbo: 0, armor: 0, nitro: 0 };
+if (!save.owned) save.owned = {};
+if (!save.neon) save.neon = 'none';
+if (!save.neonOwned) save.neonOwned = { none: true };
+if (!save.xp) save.xp = 0;
+if (!save.ach) save.ach = {};
+if (!save.traps) save.traps = {};
+if (!save.bestJump) save.bestJump = 0;
+const G = { state: 'loading', money: (save.money || (Object.keys(save.done || {}).length ? 0 : 250)), nitro: 1, hp: 100, wrecked: false, wanted: 0, heat: 0, evade: 0, bust: 0, onFoot: false, mapOpen: false, garOpen: false, wp: null, mission: null, freeze: 0, zone: '', zoneCand: '', zoneHold: 0, crashCd: 0, hitCd: 0, vehCd: 0, driftScore: 0, driftIdle: 0, combo: 0, comboT: 0, skPts: 0, skMult: 0, skT: 0, buff: null, buffT: 0, evt: null, evtCd: 32, saveT: 0, dirty: false, t: 0, hintT: 18, fps: 60, gps: null, gpsT: 0, markerCd: 0 };
+let PM, P, P_SPEC = { kind: 'sedan', name: 'MP09 Sedan', maxV: 38, acc: 14 }, RIVAL, COPS = [], PARKED = [], nearVeh = null, nearFood = null;
 const FOOT = { x: 0, y: 0, z: 0, th: 0, vx: 0, vz: 0, speed: 0, hp: 100, hurtCd: 0, atk: { type: 'punch', t: 0, dur: .28, side: 1 }, model: null };
 const curPos = () => G.onFoot ? FOOT : P;
-function addMoney(n, why){ G.money = Math.max(0, G.money + n); save.money = G.money; G.dirty = true; if (n > 0) sfx.cash(); if (why) toast(why); }
+
+// ============================== RANKS, ACHIEVEMENTS, GARAGE & COMBOS ==============================
+const RANKS = [
+  [0, 'Naya Bhiya'], [150, 'Poha Premi'], [400, '56 Dukan Regular'],
+  [850, 'AB Road Drifter'], [1500, 'Sarafa King'], [2600, 'Rajwada Don'], [4200, 'MP-09 Legend'],
+];
+const ACHS = [
+  { id: 'drift', icon: '🔥', name: 'Pehla Drift',      desc: 'Score a Jhakkas Drift',            rw: 100 },
+  { id: 'near5', icon: '⚡', name: 'Bal-Bal Bache x5', desc: 'Hit a 5x Near-Miss streak',        rw: 150 },
+  { id: 'jump',  icon: '🚀', name: 'Udta Indore',      desc: 'Land a 18m+ Stunt Ramp jump',      rw: 150 },
+  { id: 'trap',  icon: '📷', name: 'Speed Demon',      desc: 'Clock 125+ km/h at a Speed Trap',  rw: 200 },
+  { id: 'cow',   icon: '🐄', name: 'Gau Mata Sawari',  desc: 'Ride an Indori Cow',               rw: 100 },
+  { id: 'food',  icon: '🍲', name: 'Poha Power',       desc: 'Eat at an Indori Street Food Stall', rw: 100 },
+  { id: 'gar',   icon: '🔧', name: 'MP-09 Mechanic',   desc: 'Buy any Garage upgrade or ride',   rw: 150 },
+  { id: 'bribe', icon: '💸', name: 'Chai-Paani Expert',desc: 'Bribe MP Police',                  rw: 100 },
+  { id: 'ko',    icon: '🥊', name: 'Street Fighter',   desc: 'Knockout a pedestrian on foot',    rw: 100 },
+  { id: 'rich',  icon: '💰', name: 'Indore Seth',      desc: 'Have ₹2,500+ in your pocket',      rw: 300 },
+];
+const DREAM_RIDES = [
+  { kind: 'sports',  cost: 1500, col: 0xff6d00, label: '🏎️ MP09 Turbo GT',    desc: '185+ km/h Indori Supercar' },
+  { kind: 'tractor', cost: 1200, col: 0x1565c0, label: '🚜 Swaraj Tractor',   desc: 'Heavy Unstoppable Ramming Beast' },
+  { kind: 'goldcow', cost: 2500, col: 0xffd54f, label: '✨🐄 Golden Gau Mata', desc: '2x Turbo Cow with Golden Aura!' },
+  { kind: 'vip',     cost: 3500, col: 0x0b0c10, label: '🚓 VIP Mantri SUV',   desc: 'Black VIP Beacon • Cops Respect You!' },
+];
+const UPG_DEFS = [
+  { id: 'turbo', name: '⚡ Turbo Engine',   desc: '+6% Top Speed & +8% Accel per level', costs: [250, 450, 700, 1000, 1400] },
+  { id: 'armor', name: '🛡️ Loha Body Armor', desc: '-12% Crash Damage per level',         costs: [200, 350, 550, 800, 1100] },
+  { id: 'nitro', name: '🍥 Jalebi Nitro',   desc: '+25% Faster Regen & Longer Burn',     costs: [200, 350, 550, 800, 1100] },
+];
+function getRank(xp){
+  let idx = 0;
+  for (let i = 0; i < RANKS.length; i++) if (xp >= RANKS[i][0]) idx = i;
+  return { lv: idx + 1, name: RANKS[idx][1], cur: RANKS[idx][0], next: RANKS[idx + 1] ? RANKS[idx + 1][0] : null };
+}
+function addXP(n){
+  if (!n || n <= 0) return;
+  const before = getRank(save.xp).lv;
+  save.xp += Math.round(n); G.dirty = true;
+  const after = getRank(save.xp);
+  if (after.lv > before){
+    G.money += 200; save.money = G.money; sfx.pass();
+    banner(`🏆 RANK UP! Lv.${after.lv}`, `${after.name} ban gaye bhiya! +₹200 bonus`, 4);
+  }
+}
+function unlockAch(id){
+  if (save.ach[id]) return;
+  const a = ACHS.find(x => x.id === id); if (!a) return;
+  save.ach[id] = true; G.money += a.rw; save.money = G.money; G.dirty = true;
+  sfx.pass(); addXP(50);
+  banner(`${a.icon} ACHIEVEMENT!`, `${a.name} (+₹${a.rw})`, 3.6);
+}
+function addMoney(n, why){
+  if (n > 0 && G.buff === 'poha') n = Math.round(n * 2);
+  G.money = Math.max(0, G.money + n); save.money = G.money; G.dirty = true;
+  if (n > 0){ sfx.cash(); addXP(Math.max(2, Math.round(n * .12))); if (G.money >= 2500) unlockAch('rich'); }
+  if (why) toast(why);
+}
+function applyUpgradesToPlayer(){
+  if (!P || !P_SPEC) return;
+  const tLv = save.upg.turbo || 0, aLv = save.upg.armor || 0;
+  const pBoost = G.buff === 'poha' ? 1.2 : 1.0;
+  const hpMul = G.wrecked ? 0 : (G.hp < 35 ? .76 : 1.0);
+  P.maxV = P_SPEC.maxV * (1 + tLv * .06) * pBoost * hpMul;
+  P.acc = P_SPEC.acc * (1 + tLv * .08) * pBoost;
+  P.armor = (P_SPEC.armor ?? 1) * Math.max(.35, 1 - aLv * .12);
+  if (PM) attachNeonTo(PM, save.neon || 'none');
+}
+function addSkill(pts, label){
+  if (pts <= 0) return;
+  G.skMult = Math.min(10, (G.skT > 0 ? G.skMult : 0) + 1);
+  G.skPts += Math.round(pts);
+  G.skT = 4.6;
+  const el = $('comboHud');
+  if (el){ el.style.transform = 'scale(1.12)'; setTimeout(() => { el.style.transform = 'scale(1)'; }, 110); }
+  if (label) toast(`${label} • 🔥 x${G.skMult}`, 1.7);
+}
+function stepCombo(dt){
+  if (G.skT <= 0) return;
+  G.skT -= dt;
+  if (G.skT <= 0){
+    const bonus = Math.round(G.skPts * G.skMult * (G.buff === 'swag' ? 2 : 1));
+    if (bonus >= 15 && G.skMult >= 2){
+      addMoney(bonus, `🔥 x${G.skMult} BHIYA COMBO BANKED! +₹${bonus}`);
+      addXP(G.skMult * 8);
+    }
+    G.skPts = 0; G.skMult = 0; G.skT = 0;
+  }
+}
+function breakCombo(){
+  if (G.skT > 0 && G.skMult >= 2) toast(`💥 x${G.skMult} Combo toot gaya!`, 1.8);
+  G.skPts = 0; G.skMult = 0; G.skT = 0;
+}
+function buyFood(f){
+  if (!f) return;
+  if (G.money < f.cost){ toast(`😅 ₹${f.cost} chahiye ${f.name} ke liye!`, 2.2); sfx.fail(); return; }
+  G.money -= f.cost; save.money = G.money; G.dirty = true; sfx.jalebi();
+  G.buff = f.buff; G.buffT = f.dur;
+  if (f.buff === 'poha'){ repairCar(true); G.nitro = 1; }
+  else if (f.buff === 'garadu'){ G.nitro = 1; }
+  else if (f.buff === 'swag'){ clearWanted(); }
+  applyUpgradesToPlayer();
+  unlockAch('food');
+  banner(`${f.emoji} ${f.name.toUpperCase()}!`, f.desc, 3.2);
+}
+const FLASH_EVENTS = [
+  { id: 'speed', title: '⚡ SPEED BLITZ',   desc: 'Hit 125+ km/h anywhere!',       dur: 38, rw: 250 },
+  { id: 'air',   title: '🚀 STUNT MANIA',   desc: 'Land a 14m+ Stunt Ramp jump!',  dur: 45, rw: 300 },
+  { id: 'drift', title: '🔥 DRIFT KING',    desc: 'Score ₹50 in drifts!',          dur: 40, rw: 250 },
+  { id: 'near',  title: '😎 BAL-BAL RUSH',  desc: 'Get 4 Near-Misses in traffic!', dur: 40, rw: 250 },
+];
+function stepLiveEvents(dt){
+  if (G.mission){ if (G.evt){ G.evt = null; $('eventHud').classList.add('hidden'); } return; }
+  if (!G.evt){
+    G.evtCd -= dt;
+    if (G.evtCd <= 0){
+      const e = pick(FLASH_EVENTS);
+      G.evt = { ...e, t: e.dur, prog: 0 };
+      toast(`${e.title}: ${e.desc} (+₹${e.rw})`, 3.4); sfx.beep(true);
+    }
+    return;
+  }
+  G.evt.t -= dt;
+  const kmh = G.onFoot ? 0 : Math.round(P.speed * 3.6);
+  if (G.evt.id === 'speed' && kmh >= 125) finishLiveEvent(true);
+  else if (G.evt.t <= 0) finishLiveEvent(false);
+}
+function progressLiveEvent(id, amt){
+  if (!G.evt || G.evt.id !== id) return;
+  G.evt.prog += amt;
+  if ((id === 'air' && amt >= 14) || (id === 'drift' && G.evt.prog >= 50) || (id === 'near' && G.evt.prog >= 4)) finishLiveEvent(true);
+}
+function finishLiveEvent(won){
+  if (!G.evt) return;
+  const e = G.evt; G.evt = null; G.evtCd = 55;
+  $('eventHud').classList.add('hidden');
+  if (won){ addMoney(e.rw); addXP(45); sfx.pass(); banner(`${e.title} JEET GAYE!`, `Bhiya ek number! +₹${e.rw}`, 3.2); }
+  else toast(`⏱️ ${e.title} khatam! Agli baar bhiya`, 2.2);
+}
+let garTab = 'upg';
+function openGarage(){
+  if (G.state !== 'drive' || G.mapOpen) return;
+  G.garOpen = true; $('garOv').classList.remove('hidden');
+  for (const k in keys) keys[k] = false; sfx.engine(0, 0, false);
+  renderGarage();
+}
+function closeGarage(){
+  if (!G.garOpen) return;
+  G.garOpen = false; $('garOv').classList.add('hidden'); last = performance.now();
+}
+function renderGarage(){
+  $('garCash').textContent = `💰 ₹${Math.floor(G.money).toLocaleString('en-IN')}  •  🏆 Lv.${getRank(save.xp).lv} ${getRank(save.xp).name}`;
+  document.querySelectorAll('#garTabs .tbtn').forEach(b => b.classList.toggle('sel', b.dataset.gt === garTab));
+  const box = $('garBody'); box.innerHTML = '';
+  if (garTab === 'upg'){
+    UPG_DEFS.forEach(u => {
+      const lv = save.upg[u.id] || 0, max = lv >= u.costs.length, cost = max ? 0 : u.costs[lv];
+      const row = document.createElement('div'); row.className = 'gitem';
+      row.innerHTML = `<div><b>${u.name} (Lv ${lv}/${u.costs.length})</b><small>${u.desc}</small></div>`;
+      const btn = document.createElement('button'); btn.className = 'gbtn' + (max ? ' max' : '');
+      btn.textContent = max ? 'MAX ✓' : `₹${cost}`;
+      if (!max) btn.onclick = () => {
+        if (G.money < cost){ toast(`😅 ₹${cost} chahiye bhiya!`, 2); sfx.fail(); return; }
+        G.money -= cost; save.money = G.money; save.upg[u.id] = lv + 1; persist();
+        applyUpgradesToPlayer(); sfx.pass(); unlockAch('gar'); toast(`🔧 ${u.name} Lv.${lv + 1}!`, 2); renderGarage();
+      };
+      row.appendChild(btn); box.appendChild(row);
+    });
+    // Neon Underglow row
+    const nrow = document.createElement('div'); nrow.className = 'gitem'; nrow.style.flexDirection = 'column'; nrow.style.alignItems = 'stretch';
+    nrow.innerHTML = '<div><b>🌈 Neon Underglow</b><small>Raat mein Indore chamka do!</small></div>';
+    const trow = document.createElement('div'); trow.className = 'trow'; trow.style.marginTop = '6px';
+    NEON_STYLES.forEach(ns => {
+      const owned = !!save.neonOwned[ns.id], eq = save.neon === ns.id;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tbtn' + (eq ? ' sel' : '');
+      b.style.fontSize = '11px'; b.style.padding = '.3em .75em';
+      b.textContent = owned ? ns.name : `${ns.name} ₹${ns.cost}`;
+      b.onclick = () => {
+        if (!owned){
+          if (G.money < ns.cost){ toast(`😅 ₹${ns.cost} chahiye neon ke liye!`, 2); sfx.fail(); return; }
+          G.money -= ns.cost; save.money = G.money; save.neonOwned[ns.id] = true; unlockAch('gar');
+        }
+        save.neon = ns.id; persist(); applyUpgradesToPlayer(); sfx.coin(); renderGarage();
+      };
+      trow.appendChild(b);
+    });
+    nrow.appendChild(trow); box.appendChild(nrow);
+  } else if (garTab === 'rides'){
+    DREAM_RIDES.forEach(dr => {
+      const owned = !!save.owned[dr.kind];
+      const row = document.createElement('div'); row.className = 'gitem';
+      row.innerHTML = `<div><b>${dr.label}</b><small>${dr.desc}</small></div>`;
+      const btn = document.createElement('button'); btn.className = 'gbtn' + (owned ? ' owned' : '');
+      btn.textContent = owned ? 'SPAWN ▶' : `BUY ₹${dr.cost}`;
+      btn.onclick = () => {
+        if (!owned){
+          if (G.money < dr.cost){ toast(`😅 ₹${dr.cost} chahiye ${dr.label} ke liye!`, 2.2); sfx.fail(); return; }
+          G.money -= dr.cost; save.money = G.money; save.owned[dr.kind] = true; persist(); unlockAch('gar'); sfx.pass();
+        }
+        const pos = curPos(), { model, spec } = buildDrivable(dr.kind, dr.col);
+        const car = new Car(model, spec); car.r = spec.r; car.off = spec.off;
+        car.place(pos.x, pos.z, pos.th);
+        if (P && !G.onFoot && !PARKED.some(v => v.car === P)){ P.isPlayer = false; PARKED.push({ car: P, spec: P_SPEC, hp: G.hp }); if (PARKED.length > 8){ const old = PARKED.shift(); scene.remove(old.car.m.root); } }
+        switchIntoCar(car, spec, 100); closeGarage();
+      };
+      row.appendChild(btn); box.appendChild(row);
+    });
+  } else {
+    const rk = getRank(save.xp);
+    const pct = rk.next ? Math.round(((save.xp - rk.cur) / (rk.next - rk.cur)) * 100) : 100;
+    const topTrap = Math.max(0, ...Object.values(save.traps || {}));
+    const head = document.createElement('div'); head.className = 'gitem'; head.style.flexDirection = 'column'; head.style.alignItems = 'stretch';
+    head.innerHTML = `<div><b>🏆 Lv.${rk.lv} ${rk.name}</b><small>XP: ${save.xp}${rk.next ? ' / ' + rk.next : ' (MAX)'} • 🚀 Best Jump: ${save.bestJump || 0}m • 📷 Top Trap: ${topTrap} km/h</small></div>`
+      + `<div class="strack" style="margin-top:6px"><div class="sfill" style="width:${pct}%"></div></div>`;
+    box.appendChild(head);
+    ACHS.forEach(a => {
+      const done = !!save.ach[a.id];
+      const row = document.createElement('div'); row.className = 'ach' + (done ? ' done' : '');
+      row.innerHTML = `<span>${a.icon} <b>${a.name}</b> — <span style="color:#d6c09e">${a.desc}</span></span><span style="font-weight:900;color:${done ? '#7dff8a' : '#ffd54f'}">${done ? '✓ DONE' : '+₹' + a.rw}</span>`;
+      box.appendChild(row);
+    });
+  }
+}
 
 // ============================== INPUT ==============================
 const keys = {};
@@ -137,11 +366,14 @@ addEventListener('keydown', e => {
   const k = KEYMAP[e.code]; if (k){ keys[k] = true; e.preventDefault(); }
   if (e.repeat) return;
   if (e.code === 'KeyM'){ action('map'); return; }
+  if (e.code === 'KeyU'){ if (G.garOpen) closeGarage(); else openGarage(); return; }
   if (e.code === 'Escape'){
+    if (G.garOpen){ closeGarage(); return; }
     if (!$('optOv').classList.contains('hidden')){ $('optOv').classList.add('hidden'); return; }
     if (!$('ctrlOv').classList.contains('hidden')){ $('ctrlOv').classList.add('hidden'); return; }
     if (G.mapOpen){ closeMap(); return; }
   }
+  if (G.garOpen) return;
   if (e.code === 'Space' && G.onFoot){ action('punch'); return; }
   if (e.code === 'KeyJ') action('punch'); if (e.code === 'KeyK' || e.code === 'KeyQ') action('kick');
   if (e.code === 'KeyH') action('horn'); if (e.code === 'KeyC') action('cam'); if (e.code === 'KeyE' || e.code === 'Enter') action('act');
@@ -188,6 +420,7 @@ function bribePolice(){
   const cost = G.wanted * 200;
   if (G.money < cost){ toast(`😅 Paisa kam hai bhiya! ₹${cost} chahiye chai-paani ke liye`, 2.8); sfx.fail(); return; }
   G.money -= cost; save.money = G.money; persist(); sfx.cash();
+  unlockAch('bribe');
   clearWanted(`💸 "Chai-paani ho gaya bhiya (-₹${cost}), jao ab!" — Police chali gayi 😎`);
 }
 function findNearVehicle(){
@@ -205,7 +438,8 @@ function attachHeadlightsTo(model){
 }
 function switchIntoCar(car, spec, hp){
   P = car; PM = car.m; P_SPEC = spec; P.isPlayer = true;
-  G.hp = hp ?? 100; G.wrecked = G.hp <= 0; P.maxV = G.wrecked ? 0 : (G.hp < 35 ? spec.maxV * .76 : spec.maxV);
+  G.hp = hp ?? 100; G.wrecked = G.hp <= 0;
+  applyUpgradesToPlayer();
   attachHeadlightsTo(PM);
   FOOT.model.root.visible = false; G.onFoot = false; CAM.init = false;
   toast(`${spec.name} — ${spec.trait || ''}`, 2.4);
@@ -240,7 +474,7 @@ function toggleVehicle(){
       const cw = nv.c, { model, spec } = buildDrivable('cow');
       const car = new Car(model, spec); car.r = spec.r; car.off = spec.off;
       car.place(cw.x, cw.z, cw.th); cw.ok = false; cw.x = 9999; cw.z = 9999;
-      switchIntoCar(car, spec, 100); sfx.moo();
+      switchIntoCar(car, spec, 100); sfx.moo(); unlockAch('cow');
       toast('🐄 Mooo! Gau Mata Express pe sawari shuru bhiya! (H = Moo)', 3.0);
     } else if (nv.src === 'traffic'){
       const t = nv.t, col = t.col ?? (t.type === 'car' ? TCOLS[t.idx % TCOLS.length] : 0xffffff);
@@ -268,7 +502,7 @@ function doMelee(type){
   meleeHitPeds(FOOT.x, FOOT.z, FOOT.th, type, (evt, p) => {
     CAM.shake = Math.max(CAM.shake, type === 'kick' ? .28 : .16);
     debris.burst(p.x, 1.15, p.z, 5, 0xffd54f, false);
-    if (evt === 'ko'){ addMoney(20, '🥊 Knockout bhiya! +₹20'); sfx.yell(); addHeat(55); }
+    if (evt === 'ko'){ addMoney(20, '🥊 Knockout bhiya! +₹20'); addSkill(20); unlockAch('ko'); sfx.yell(); addHeat(55); }
     else if (evt === 'fall'){ sfx.yell(); toast(pick(['🤕 Gir gaya bhiya!', '💥 Ek hi laat mein dher!'])); addHeat(35); }
     else if (evt === 'fight'){ sfx.yell(); toast(pick(['🥊 "Haath kaise lagaya be?! Aaja!" 😡', '🥊 "Indori se panga?! Ab tu dekh!"', '🥊 "Ruk saale, abhi batata hoon!"'])); addHeat(30); }
     else { sfx.yell(); toast(pick(['🏃 "Bhago re! Pagal ho gaya bhiya!"', '🏃 "Bachao! Maar raha hai!"'])); addHeat(25); }
@@ -325,6 +559,11 @@ function drawBigMap(){
   // GPS route
   const pos = curPos();
   if (G.gps && G.gps.length){ g.strokeStyle = '#d500f9'; g.lineWidth = 8; g.lineJoin = 'round'; g.beginPath(); g.moveTo(pos.x + 400, pos.z + 400); for (const [x, z] of G.gps) g.lineTo(x + 400, z + 400); g.stroke(); }
+  // Stunt ramps, Speed traps & Street food stalls
+  g.font = '18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const r of STUNT_RAMPS){ g.fillText('🚀', r.x + 400, r.z + 400); }
+  for (const s of SPEED_TRAPS){ g.fillText('📷', s.x + 400, s.z + 400); }
+  for (const f of FOOD_STALLS){ const fx2 = f.x + 400, fz2 = f.z + 400; g.fillStyle = 'rgba(20,90,40,.8)'; g.beginPath(); g.arc(fx2, fz2, 13, 0, 7); g.fill(); g.fillText(f.emoji, fx2, fz2 + 1); }
   // Parked cars
   g.font = '20px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const v of PARKED){ const px = v.car.x + 400, pz = v.car.z + 400; g.fillStyle = 'rgba(0,180,255,.75)'; g.beginPath(); g.arc(px, pz, 12, 0, 7); g.fill(); g.fillText(v.spec.kind === 'auto' ? '🛺' : v.spec.kind === 'bus' ? '🚌' : '🚗', px, pz + 1); }
@@ -350,14 +589,14 @@ function drawBigMap(){
 }
 function action(a){
   if (a === 'map'){ if (G.mapOpen) closeMap(); else openMap(); return; }
-  if (G.mapOpen) return;
+  if (G.mapOpen || G.garOpen) return;
   if (G.state === 'pause' && a === 'pause'){ resume(); return; }
   if (G.state !== 'drive') return;
   if (a === 'punch') doMelee('punch');
   else if (a === 'kick') doMelee('kick');
-  else if (a === 'horn' && !G.onFoot){ if (P_SPEC.kind === 'cow'){ sfx.moo(); toast('🐄 MOOOOO!!', 1.2); } else { sfx.horn(); hornScare(); } }
+  else if (a === 'horn' && !G.onFoot){ if (P_SPEC.kind === 'cow' || P_SPEC.kind === 'goldcow'){ sfx.moo(); toast(P_SPEC.kind === 'goldcow' ? '✨🐄 GOLDEN MOOOOO!!' : '🐄 MOOOOO!!', 1.2); } else { sfx.horn(); hornScare(); } }
   else if (a === 'cam'){ CAM.mode = (CAM.mode + 1) % 3; toast(['🎥 Peeche se', '🎥 Door se', '🎥 Driver ki seat'][CAM.mode], 1.2); }
-  else if (a === 'act') tryStartMission();
+  else if (a === 'act'){ if (nearFood) buyFood(nearFood); else tryStartMission(); }
   else if (a === 'exit') toggleVehicle();
   else if (a === 'bribe') bribePolice();
   else if (a === 'pause') pauseGame();
@@ -399,9 +638,9 @@ function resetCar(silent){
 }
 function damageCar(amt, x, z){
   if (amt <= 0 || G.wrecked) return;
-  G.hp = Math.max(0, G.hp - amt * (P_SPEC.armor ?? 1));
+  G.hp = Math.max(0, G.hp - amt * (P.armor ?? P_SPEC.armor ?? 1));
   if (PM && PM.dmg) PM.dmg.apply(G.hp, P);
-  P.maxV = G.hp < 35 ? P_SPEC.maxV * .76 : P_SPEC.maxV;
+  applyUpgradesToPlayer();
   if (G.hp <= 0 && !G.wrecked){
     G.wrecked = true; P.maxV = 0; sfx.crash(24); CAM.shake = .9;
     debris.burst(x ?? P.x, P.y + .7, z ?? P.z, 22, CAR_COLORS[save.color] || 0xc81d25, false);
@@ -411,12 +650,14 @@ function damageCar(amt, x, z){
 function repairCar(free){
   const cost = (!free && G.money >= 100) ? 100 : 0;
   if (cost){ G.money -= cost; save.money = G.money; G.dirty = true; }
-  G.hp = 100; G.wrecked = false; P.maxV = P_SPEC.maxV;
+  G.hp = 100; G.wrecked = false; applyUpgradesToPlayer();
   if (PM && PM.dmg) PM.dmg.reset();
   if (!free) toast(cost ? `🔧 Gaadi repair ho gayi! (-₹${cost})` : '🔧 Mechanic ne free mein theek kar di!');
 }
 function addHeat(amount, msg){
   if (G.mission && (G.mission.id === 'race' || G.mission.id === 'cops')) return;
+  if (G.buff === 'swag'){ if (msg) toast('🥣 Indori Swag! Police ne ignore kar diya 😎', 1.8); return; }
+  if (!G.onFoot && P_SPEC.kind === 'vip' && G.wanted === 0 && amount < 110){ toast('👑 VIP Gaadi! Police ne salute mara 🫡', 1.8); return; }
   const prev = G.wanted;
   G.heat += amount; G.evade = 0;
   const target = Math.min(3, Math.floor(G.heat / 100));
@@ -1036,9 +1277,36 @@ function updateHUD(dt){
   const h = Math.floor(WORLD.hour), mi = Math.floor((WORLD.hour - h) * 60), ap = h >= 12 ? 'PM' : 'AM', h12 = ((h + 11) % 12) + 1;
   const wIcon = WORLD.rainK > .3 ? (WORLD.rainK > .6 ? '⛈️' : '🌧️') : WORLD.nightK > .5 ? '🌙' : WORLD.nightK > .05 ? '🌇' : '☀️';
   setTxt('clock', `${wIcon} ${h12}:${mi < 10 ? '0' : ''}${mi} ${ap}`);
+  const rk = getRank(save.xp);
+  setTxt('rankPill', `🏆 Lv.${rk.lv} ${rk.name}`);
+  // Skill Combo HUD
+  const ch = $('comboHud');
+  if (G.skT > 0 && G.skMult >= 1){
+    ch.classList.remove('hidden');
+    setTxt('comboMult', `🔥 x${G.skMult}`);
+    setTxt('comboPts', `COMBO: +₹${Math.round(G.skPts * G.skMult * (G.buff === 'swag' ? 2 : 1))}`);
+    $('comboFill').style.width = Math.round(clamp(G.skT / 4.6, 0, 1) * 100) + '%';
+  } else ch.classList.add('hidden');
+  // Street Food Buff HUD
+  const bh = $('buffHud');
+  if (G.buff && G.buffT > 0){
+    bh.classList.remove('hidden');
+    const lbl = G.buff === 'poha' ? '🍲 POHA POWER (2x ₹ & +20% Spd)' : G.buff === 'garadu' ? '🌶️ SPICY NITRO (∞ Nitro)' : '🥣 INDORI SWAG (No Cops & 3x Stunts)';
+    setTxt('buffHud', `${lbl} • ${Math.ceil(G.buffT)}s`);
+  } else bh.classList.add('hidden');
+  // Live Flash Event HUD
+  const eh = $('eventHud');
+  if (G.evt){
+    eh.classList.remove('hidden');
+    const extra = G.evt.id === 'drift' ? ` (₹${Math.min(50, Math.round(G.evt.prog))}/50)` : G.evt.id === 'near' ? ` (${G.evt.prog}/4)` : '';
+    setTxt('eventHud', `${G.evt.title}: ${G.evt.desc}${extra} • ${Math.ceil(G.evt.t)}s`);
+  } else eh.classList.add('hidden');
   // prompt
   const pr = $('prompt');
-  if (G.onFoot && nearVeh){
+  if (nearFood){
+    setHTML('prompt', `${nearFood.emoji} <b>${nearFood.name} (₹${nearFood.cost})</b> — ${nearFood.desc}<br>${isTouch ? '<b>E</b> button dabao' : '<b>E</b> dabao khane ke liye'}`);
+    pr.classList.remove('hidden'); $('actBtn').classList.add('hot');
+  } else if (G.onFoot && nearVeh){
     setHTML('prompt', `🚗 <b>${nearVeh.name}</b> — ${isTouch ? '<b>🚗</b> button dabao' : '<b>F</b> dabao baithne ke liye'}`);
     pr.classList.remove('hidden'); $('actBtn').classList.remove('hot');
   } else if (nearMission && !G.mission && !G.onFoot){
@@ -1054,7 +1322,7 @@ function updateHUD(dt){
   if (G.mission) $('obj').classList.remove('hidden');
   else if (G.wanted > 0){ setHTML('obj', `🚨 Police peeche padi hai! ${G.bust > .05 ? `Pakde ja rahe: <b>${Math.round(G.bust * 100)}%</b>` : (G.evade > 1 ? `Bhaag nikle: <b>${Math.ceil(10 - G.evade)}s</b>` : 'Bhaago ya <b>B</b> se bribe do!')}`); $('obj').classList.remove('hidden'); }
   else if (G.onFoot){ setHTML('obj', isTouch ? '👊 Punch &nbsp;•&nbsp; 🦵 Kick &nbsp;•&nbsp; 🚗 Gaadi mein baitho' : '👊 <b>Space/Click</b> Punch &nbsp;•&nbsp; 🦵 <b>K/Right-Click</b> Kick &nbsp;•&nbsp; 🚗 <b>F</b> Gaadi'); $('obj').classList.remove('hidden'); }
-  else if (G.hintT > 0){ setHTML('obj', '🗺️ <b>M</b>/Map tap &nbsp;•&nbsp; 🚪 <b>F</b> Gaadi se utro/badlo &nbsp;•&nbsp; 🍛 🏁 🚨 Missions'); $('obj').classList.remove('hidden'); }
+  else if (G.hintT > 0){ setHTML('obj', '🗺️ <b>M</b> Map &nbsp;•&nbsp; 🔧 <b>U</b> Garage &nbsp;•&nbsp; 🚀 Stunt Ramps &nbsp;•&nbsp; 📷 Speed Traps &nbsp;•&nbsp; 🍲 Food Stalls'); $('obj').classList.remove('hidden'); }
   else $('obj').classList.add('hidden');
   // Keep turnHud cleanly below #obj with zero overlap
   const objHidden = $('obj').classList.contains('hidden');
@@ -1075,9 +1343,16 @@ function resume(){ if (G.state !== 'pause') return; G.state = 'drive'; $('pause'
 $('resume').onclick = resume;
 $('quitMission').onclick = () => { endMission(false, 'MISSION CHHOD DIYA', 'Koi baat nahi bhiya, phir kabhi'); resume(); };
 function trafficEvt(type, t, im){
-  if (type === 'near'){ G.combo = G.comboT > 0 ? G.combo + 1 : 1; G.comboT = 3; const rw = 5 * G.combo; addMoney(rw, G.combo > 1 ? `BAL-BAL BACHE! x${G.combo}  +₹${rw}` : `BAL-BAL BACHE! +₹${rw}`); }
-  else if (type === 'hit'){
+  if (type === 'near'){
+    G.combo = G.comboT > 0 ? G.combo + 1 : 1; G.comboT = 3.5;
+    const rw = 5 * G.combo;
+    addMoney(rw, G.combo > 1 ? `BAL-BAL BACHE! x${G.combo}  +₹${rw}` : `BAL-BAL BACHE! +₹${rw}`);
+    addSkill(12);
+    progressLiveEvent('near', 1);
+    if (G.combo >= 5) unlockAch('near5');
+  } else if (type === 'hit'){
     if (im > 6) addHeat(55);
+    if (im > 9) breakCombo();
     if (G.hitCd <= 0){ G.hitCd = 3; toast(pick(['Abe kai kar rao bhiya! 😡', 'Lafda ho gaya! 💥', 'Bhiya insurance hai na?', 'Dekh ke chala, apna hi Indore hai!', 'Thoda dhire, bhannat mat bano!'])); }
   }
 }
@@ -1092,14 +1367,16 @@ function physics(h){
   for (let i = 0; i < PARKED.length; i++) bodies.push(PARKED[i].car);
   let imp = 0;
   if (!G.onFoot){
-    const c = P.ctl;
+    const c = P.ctl, nLv = save.upg.nitro || 0, infN = G.buff === 'garadu';
     c.hold = G.freeze > 0 ? 1 : 0;
     if (G.freeze > 0 || G.wrecked){ c.thr = 0; c.brk = G.wrecked ? 1 : 0; c.st = 0; c.hb = 0; c.nitro = 0; }
     else {
       c.thr = keys.up ? 1 : 0; c.brk = keys.down ? 1 : 0; c.st = (keys.right ? 1 : 0) - (keys.left ? 1 : 0); c.hb = keys.hb ? 1 : 0;
-      const wantN = keys.nitro && G.nitro > .02 && P.vf > 2; if (wantN && !c.nitro) sfx.nitro(); c.nitro = wantN ? 1 : 0;
+      const wantN = keys.nitro && (infN || G.nitro > .02) && P.vf > 2; if (wantN && !c.nitro) sfx.nitro(); c.nitro = wantN ? 1 : 0;
     }
-    if (c.nitro) G.nitro = Math.max(0, G.nitro - h * .22); else G.nitro = Math.min(1, G.nitro + h * .012);
+    if (infN) G.nitro = 1;
+    else if (c.nitro) G.nitro = Math.max(0, G.nitro - h * (.22 * Math.max(.5, 1 - nLv * .1)));
+    else G.nitro = Math.min(1, G.nitro + h * (.012 * (1 + nLv * .25)));
     P.impact = 0; P.step(h); carVsTraffic(P, true, trafficEvt);
     if (P._waterT > 1.4){ resetCar(true); toast('🌊 Kanh River mein gir gaye bhiya! Bridge se jao!', 2.8); sfx.fail(); }
     imp = P.impact;
@@ -1116,6 +1393,7 @@ function physics(h){
   for (let i = 0; i < COPS.length; i++) if (COPS[i].active) for (let j = i + 1; j < COPS.length; j++) if (COPS[j].active) carVsCar(COPS[i], COPS[j]);
   stepTraffic(h, bodies);
   if (!G.onFoot && imp > 4 && G.crashCd <= 0){ G.crashCd = .45; sfx.crash(imp); CAM.shake = Math.min(.75, imp * .055);
+    if (imp > 9.5) breakCombo();
     const fx = Math.sin(P.th), fz = Math.cos(P.th);
     debris.burst(P.x + fx * 1.9, P.y + .6, P.z + fz * 1.9, Math.min(18, Math.round(imp * 1.2)), CAR_COLORS[save.color] || 0xc81d25, false);
     damageCar(clamp((imp - 3.5) * 2.5, 4, 36), P.x + fx * 1.9, P.z + fz * 1.9);
@@ -1128,7 +1406,7 @@ function frame(now){
 function tick(now){
   let dt = (now - last) / 1000; last = now; if (!(dt > 0)) dt = .016; const rawDt = dt; dt = Math.min(dt, .05);
   fpsAcc += rawDt; fpsN++; if (fpsAcc > 1){ G.fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
-  if (G.state === 'pause' || G.state === 'loading' || G.mapOpen){ if (G.state === 'pause' || G.mapOpen) renderer.render(scene, camera); return; }
+  if (G.state === 'pause' || G.state === 'loading' || G.mapOpen || G.garOpen){ if (G.state === 'pause' || G.mapOpen || G.garOpen) renderer.render(scene, camera); return; }
   if (G.state === 'menu'){
     G.t += dt; setTouchVis(false);
     const a = G.t * .06, fx = -105, fz = 10;
@@ -1140,15 +1418,52 @@ function tick(now){
   G.t += dt; setTouchVis(isTouch);
   acc += dt; let n = 0; while (acc >= STEP && n < 4){ physics(STEP); acc -= STEP; n++; } if (n >= 4) acc = 0;
   G.freeze = Math.max(0, G.freeze - dt); G.crashCd -= dt; G.hitCd -= dt; G.vehCd = Math.max(0, G.vehCd - dt); G.comboT -= dt; G.hintT -= dt; G.markerCd -= dt;
+  // Street food buff timer & rainbow neon animation
+  if (G.buff && G.buffT > 0){
+    G.buffT -= dt;
+    if (G.buffT <= 0){ G.buff = null; G.buffT = 0; applyUpgradesToPlayer(); toast('🍲 Street food power-up khatam!', 1.8); }
+  }
+  if (save.neon === 'rainbow' && NEON_OBJ.mat && NEON_OBJ.mesh && NEON_OBJ.mesh.visible){
+    NEON_OBJ.mat.color.setHSL((G.t * .35) % 1, 1, .55);
+  }
+  stepCombo(dt); stepLiveEvents(dt);
   const pos = curPos();
+  nearFood = findNearFood(pos.x, pos.z);
   P.sync(); if (PM.bar){ const on = (G.t * 6 | 0) % 2; PM.bar.red.color.setRGB(on ? 3 : .2, 0, 0); PM.bar.blue.color.setRGB(0, 0, on ? .2 : 3); }
   if (RIVAL.m.root.visible) RIVAL.sync();
   for (const c of COPS) if (c.active){ c.sync(); const on = (G.t * 6 | 0) % 2; c.m.bar.red.color.setRGB(on ? 3 : .2, 0, 0); c.m.bar.blue.color.setRGB(0, 0, on ? .2 : 3); }
+  // Stunt ramp launch & landing rewards
+  if (!G.onFoot && P.justLaunched){ sfx.nitro(); toast('🚀 UDTA INDORE! AIRTIME!', 1.4); }
+  if (!G.onFoot && P.lastJump){
+    const jp = P.lastJump; P.lastJump = null;
+    const mult = G.buff === 'swag' ? 3 : 1;
+    const rw = Math.round(clamp(jp.dist * 4, 25, 300) * mult);
+    const isRec = jp.dist > (save.bestJump || 0);
+    if (isRec){ save.bestJump = jp.dist; G.dirty = true; }
+    sfx.pass(); CAM.shake = Math.max(CAM.shake, .22);
+    smoke.emit(P.x, P.y + .2, P.z, 0, .8, 0, 1.8, .9);
+    addMoney(rw, `🚀 ${jp.dist}m STUNT JUMP!${isRec ? ' NEW RECORD!' : ''} +₹${rw}`);
+    addSkill(Math.round(jp.dist * 2.5));
+    progressLiveEvent('air', jp.dist);
+    if (jp.dist >= 18) unlockAch('jump');
+  }
+  // MP-09 Speed Traps (Radar Cameras)
+  if (!G.onFoot) stepSpeedTraps(dt, P, (st, kmh) => {
+    const stars = kmh >= 140 ? 3 : kmh >= 105 ? 2 : 1;
+    const prev = save.traps[st.id] || 0, isRec = kmh > prev;
+    if (isRec){ save.traps[st.id] = kmh; G.dirty = true; }
+    const rw = stars * 70 + (isRec ? 50 : 0);
+    const fl = $('flashOv'); if (fl){ fl.style.opacity = .55; setTimeout(() => { fl.style.opacity = 0; }, 140); }
+    sfx.beep(true);
+    addMoney(rw, `📷 ${st.name}: ${kmh} km/h! ${'⭐'.repeat(stars)}${isRec ? ' RECORD!' : ''} +₹${rw}`);
+    addSkill(stars * 25);
+    if (kmh >= 125) unlockAch('trap');
+  });
   // brake lights
   PM.lights.color.setScalar(lerp(.6, 1.7, WORLD.nightK) * (!G.onFoot && P.ctl.brk && P.vf > .5 ? 1.6 : 1));
   updateWorld(dt, pos); updateHeadlights();
   stepPeds(dt, pos, G.onFoot ? 0 : P.speed, G.onFoot ? null : onPedHit, G.onFoot ? onPedPunch : null); stepCows(dt, pos, G.onFoot ? 0 : P.speed, G.onFoot ? null : onCowHit);
-  stepPickups(dt, pos, type => { if (type === 'coin'){ sfx.coin(); addMoney(10, '🪙 +₹10'); } else { sfx.jalebi(); G.nitro = Math.min(1, G.nitro + .5); toast('🍥 Garam jalebi! Nitro bhar gaya'); } });
+  stepPickups(dt, pos, type => { if (type === 'coin'){ sfx.coin(); addMoney(10, '🪙 +₹10'); addSkill(8); } else { sfx.jalebi(); G.nitro = Math.min(1, G.nitro + .5); toast('🍥 Garam jalebi! Nitro bhar gaya'); } });
   // custom waypoint GPS
   if (!DEST.on && G.wp){
     G.gpsT -= dt; if (G.gpsT <= 0){ G.gpsT = .5; G.gps = routeTo(pos.x, pos.z, G.wp[0], G.wp[1]); }
@@ -1157,19 +1472,21 @@ function tick(now){
   // drift + damage smoke
   const fx = Math.sin(P.th), fz = Math.cos(P.th);
   if (!G.onFoot && P.drift > 0){ G.driftScore += P.drift * dt * 2; G.driftIdle = 0; if (Math.random() < .9) for (const s of [-.8, .8]) smoke.emit(P.x - fx * 1.4 - fz * s, .3, P.z - fz * 1.4 + fx * s, (Math.random() - .5), .6, (Math.random() - .5), 1.2, 1.4); }
-  else { G.driftIdle += dt; if (G.driftIdle > .5 && G.driftScore > 0){ if (G.driftScore > 8){ const rw = Math.round(G.driftScore); addMoney(rw, `JHAKKAS DRIFT! +₹${rw} 🔥`); } G.driftScore = 0; } }
+  else { G.driftIdle += dt; if (G.driftIdle > .5 && G.driftScore > 0){ if (G.driftScore > 8){ const rw = Math.round(G.driftScore * (G.buff === 'swag' ? 3 : 1)); addMoney(rw, `JHAKKAS DRIFT! +₹${rw} 🔥`); addSkill(Math.round(G.driftScore)); progressLiveEvent('drift', G.driftScore); unlockAch('drift'); } G.driftScore = 0; } }
   if (G.hp < 60 && Math.random() < (G.hp < 25 ? .75 : .35)){ smoke.emit(P.x + fx * 1.6 + (Math.random() - .5) * .6, P.y + 1.05, P.z + fz * 1.6 + (Math.random() - .5) * .6, (Math.random() - .5) * .7, 1.6, (Math.random() - .5) * .7, G.hp < 25 ? 1.5 : .9, 1.1); if (G.hp < 20 && Math.random() < .35) debris.burst(P.x + fx * 1.6, P.y + 1.0, P.z + fz * 1.6, 2, 0xff6d00, false); }
   if (!G.onFoot && WORLD.wet > .3 && P.speed > 12 && Math.random() < .6) smoke.emit(P.x - fx * 2.4 + (Math.random() - .5) * 1.6, .25, P.z - fz * 2.4, -P.vx * .1, .8, -P.vz * .1, .8, .6);
-  if (!G.onFoot && P.ctl.nitro) smoke.emit(P.x - fx * 2.5, .45, P.z - fz * 2.5, -fx * 3, .3, -fz * 3, .5, .35);
+  if (!G.onFoot && (P.ctl.nitro || G.buff === 'garadu')) smoke.emit(P.x - fx * 2.5, P.y + .45, P.z - fz * 2.5, -fx * 3, .3, -fz * 3, G.buff === 'garadu' ? .85 : .5, .35);
   smoke.step(dt); debris.step(dt);
   // missions + free-roam police
   missionProximity(); updateMission(dt); updateWanted(dt);
   for (const m of MISSIONS){ m.sp.position.y = 4.2 + Math.sin(G.t * 2.5) * .3; }
+  for (const f of FOOD_STALLS){ if (f.sp) f.sp.position.y = 4.2 + Math.sin(G.t * 2.8) * .25; }
   if (DEST.on){ DEST.sprite.position.y = 10 + Math.sin(G.t * 2.5) * .5; }
   updateCamera(dt, pos, !G.onFoot && !!P.ctl.nitro);
   // sound
-  sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked && P_SPEC.kind !== 'cow', P_SPEC.kind);
-  sfx.screech(!G.onFoot && P_SPEC.kind !== 'cow' && P.drift > 0 ? clamp(P.drift / 11, 0, 1) : 0);
+  const isCow = P_SPEC.kind === 'cow' || P_SPEC.kind === 'goldcow';
+  sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked && !isCow, P_SPEC.kind);
+  sfx.screech(!G.onFoot && !isCow && P.drift > 0 ? clamp(P.drift / 11, 0, 1) : 0);
   sfx.rain(WORLD.rainK); sfx.radioStep(dt, true);
   let cd = 1e9; for (const c of COPS) if (c.active) cd = Math.min(cd, Math.hypot(c.x - pos.x, c.z - pos.z)); sfx.siren(cd < 1e8 ? clamp(1 - cd / 220, .15, 1) : 0, G.t);
   updateHUD(dt); updateZone(dt); drawMinimap(); updateNavArrows(dt);
@@ -1191,6 +1508,7 @@ function setStarterCar(kind){
   G.hp = 100; G.wrecked = false;
   if (G.onFoot){ G.onFoot = false; if (FOOT.model) FOOT.model.root.visible = false; }
   if (HEAD.spot) attachHeadlightsTo(PM); else setupHeadlights(PM);
+  applyUpgradesToPlayer();
   P.place(prevX, prevZ, prevTh); CAM.init = false;
   document.querySelectorAll('#carBtns .tbtn').forEach(b => b.classList.toggle('sel', b.dataset.ck === kind));
   const spd = Math.round(clamp((spec.maxV / 52) * 100, 15, 100));
@@ -1205,7 +1523,7 @@ function init(){
   buildCity();
   for (const [x, z] of lampsPos) circles.push({ x, z, r: .22 });
   indexCircles();
-  buildTraffic(); buildPeds(); buildCows(); buildPickups(); setupMarkers(); setupRaceArrows(); buildMinimap(); scene.add(smoke.pts); scene.add(debris.mesh);
+  buildTraffic(); buildPeds(); buildCows(); buildPickups(); buildStuntRamps(); buildSpeedTraps(); buildFoodStalls(); setupMarkers(); setupRaceArrows(); buildMinimap(); scene.add(smoke.pts); scene.add(debris.mesh);
   FOOT.model = buildPlayerChar();
   // Starter car buttons in Options (Indore's most popular 4W & 2W!)
   const cbox = $('carBtns');
@@ -1240,7 +1558,11 @@ function init(){
   }
   $('repBtn').onclick = () => repairCar(false);
   $('bribeBtn').onclick = () => bribePolice();
-  $('c').addEventListener('mousedown', e => { if (G.state === 'drive' && !G.mapOpen && G.onFoot){ if (e.button === 0) action('punch'); else if (e.button === 2) action('kick'); } });
+  $('garBtn').onclick = () => openGarage();
+  $('closeGar').onclick = closeGarage;
+  $('garOv').onclick = e => { if (e.target === $('garOv')) closeGarage(); };
+  document.querySelectorAll('#garTabs .tbtn').forEach(b => { b.onclick = () => { garTab = b.dataset.gt; renderGarage(); }; });
+  $('c').addEventListener('mousedown', e => { if (G.state === 'drive' && !G.mapOpen && !G.garOpen && G.onFoot){ if (e.button === 0) action('punch'); else if (e.button === 2) action('kick'); } });
   $('c').addEventListener('contextmenu', e => { if (G.onFoot) e.preventDefault(); });
   $('mm').title = 'Click to open full Indore map (M)';
   $('mm').onclick = () => { if (G.state === 'drive') openMap(); };
@@ -1280,17 +1602,17 @@ function init(){
   $('closeCtrl').onclick = () => $('ctrlOv').classList.add('hidden');
   $('optOv').onclick = e => { if (e.target === $('optOv')) $('optOv').classList.add('hidden'); };
   $('ctrlOv').onclick = e => { if (e.target === $('ctrlOv')) $('ctrlOv').classList.add('hidden'); };
-  if (G.money > 0) $('saveTxt').textContent = `💰 ₹${G.money.toLocaleString('en-IN')}` + (save.bestRace ? `  •  🏁 Best ${fmtT(save.bestRace)}` : '');
-  if (isTouch) $('helpK').innerHTML = '<div style="grid-column:1/-1;text-align:center">◀ ▶ steer &nbsp;•&nbsp; GAS / BRAKE &nbsp;•&nbsp; 🚪 utro/gaadi badlo &nbsp;•&nbsp; 🗺️ map tap &nbsp;•&nbsp; 💸 bribe &nbsp;•&nbsp; <b>E</b> mission</div>';
+  if (G.money > 0) $('saveTxt').textContent = `💰 ₹${G.money.toLocaleString('en-IN')}  •  🏆 Lv.${getRank(save.xp).lv} ${getRank(save.xp).name}` + (save.bestRace ? `  •  🏁 Best ${fmtT(save.bestRace)}` : '');
+  if (isTouch) $('helpK').innerHTML = '<div style="grid-column:1/-1;text-align:center">◀ ▶ steer &nbsp;•&nbsp; GAS / BRAKE &nbsp;•&nbsp; 🚪 utro/gaadi badlo &nbsp;•&nbsp; 🗺️ map tap &nbsp;•&nbsp; 🔧 Garage &nbsp;•&nbsp; <b>E</b> mission/food</div>';
   const play = $('play'); play.disabled = false; play.textContent = 'CHALO BHIYA! ▶';
   play.onclick = () => { $('optOv').classList.add('hidden'); $('ctrlOv').classList.add('hidden'); startGame(); };
   G.state = 'menu';
   if (/debug/.test(location.hash)) window.__city = {
-    G, P, FOOT, WORLD, TRAFFIC, COPS, RIVAL, PEDS, COWS, PARKED, renderer, scene, CAM,
+    G, P, FOOT, WORLD, TRAFFIC, COPS, RIVAL, PEDS, COWS, PARKED, STUNT_RAMPS, SPEED_TRAPS, FOOD_STALLS, renderer, scene, CAM,
     warp(x, z, th){ const t = curPos(); if (G.onFoot){ FOOT.x = x; FOOT.z = z; FOOT.th = th || 0; } else P.place(x, z, th || 0); CAM.init = false; },
     set(k, v){ if (k === 'hour'){ WORLD.hour = v; } else if (k === 'rain'){ WORLD.rainTarget = v; WORLD.rainK = v; WORLD.wet = v; WORLD.weatherT = 999; } else if (k === 'freeze') WORLD.frozen = v; else if (k === 'money') G.money = v; },
-    start(id){ startMission(id); }, play(){ startGame(); }, addHeat, damageCar, repairCar, clearWanted, bribePolice, toggleVehicle, openMap, closeMap, doMelee,
-    info(){ const pos = curPos(); return { state: G.state, onFoot: G.onFoot, veh: P_SPEC.name, mapOpen: G.mapOpen, x: pos.x, z: pos.z, th: pos.th, speed: pos.speed, hp: G.hp, wrecked: G.wrecked, wanted: G.wanted, cops: COPS.filter(c => c.active).length, fps: G.fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, mission: G.mission && G.mission.id, money: G.money, zone: G.zone, hour: WORLD.hour, night: WORLD.nightK, traffic: TRAFFIC.filter(t => t.spawned).length }; },
+    start(id){ startMission(id); }, play(){ startGame(); }, addHeat, damageCar, repairCar, clearWanted, bribePolice, toggleVehicle, openMap, closeMap, openGarage, closeGarage, buyFood, doMelee,
+    info(){ const pos = curPos(); return { state: G.state, onFoot: G.onFoot, veh: P_SPEC.name, mapOpen: G.mapOpen, garOpen: G.garOpen, x: pos.x, z: pos.z, y: pos.y, th: pos.th, speed: pos.speed, hp: G.hp, wrecked: G.wrecked, wanted: G.wanted, cops: COPS.filter(c => c.active).length, fps: G.fps, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, mission: G.mission && G.mission.id, money: G.money, xp: save.xp, rank: getRank(save.xp).name, buff: G.buff, skMult: G.skMult, zone: G.zone, hour: WORLD.hour, night: WORLD.nightK, traffic: TRAFFIC.filter(t => t.spawned).length }; },
   };
 }
 try { init(); } catch(e){ console.error(e); showErr('Init: ' + (e && e.message || e)); }

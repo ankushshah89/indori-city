@@ -629,3 +629,160 @@ function stepPickups(dt, car, onPick){
   }
   coinMesh.instanceMatrix.needsUpdate = jalebiMesh.instanceMatrix.needsUpdate = true;
 }
+
+// ============================== STUNT RAMPS (AIRTIME JUMPS) ==============================
+function makeSprite(txt, col){
+  const t = new THREE.CanvasTexture(cnv(512, 96, g => {
+    g.fillStyle = 'rgba(10,12,16,.78)'; g.beginPath(); g.roundRect(8, 8, 496, 80, 22); g.fill();
+    g.strokeStyle = col || '#ffeb3b'; g.lineWidth = 5; g.stroke();
+    g.font = '900 38px "Trebuchet MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = col || '#ffeb3b'; g.fillText(txt, 256, 50);
+  }));
+  t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, fog: false }));
+  sp.renderOrder = 5; return sp;
+}
+const STUNT_RAMPS = [];
+function buildStuntRamps(){
+  // Pick 10 long, wide Indore road edges for clean aligned stunt ramps
+  const cands = [];
+  for (let i = 0; i < EDGES.length; i++){
+    const e = EDGES[i], a = NODES[e[0]], b = NODES[e[1]];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const rw = (e[2] === 'ab' || e[2] === 'ring') ? 16 : 12;
+    if (L >= 95) cands.push({ i, a, b, L, w: rw, name: e[3] || 'Indore Road' });
+  }
+  cands.sort((p, q) => q.L - p.L);
+  const chosen = cands.slice(0, 10);
+  // Shared ramp geometry: wedge along +Z (from z=-L/2 height 0 to z=+L/2 height H)
+  const RW = 5.0, RL = 11.5, RH = 2.45;
+  const shape = new THREE.Shape();
+  shape.moveTo(-RL / 2, 0); shape.lineTo(RL / 2, 0); shape.lineTo(RL / 2, RH); shape.closePath();
+  const wedgeG = new THREE.ExtrudeGeometry(shape, { depth: RW, bevelEnabled: false });
+  wedgeG.translate(0, 0, -RW / 2);
+  wedgeG.rotateY(-Math.PI / 2); // now extrude X in [-RW/2, RW/2], ramp rises along +Z
+  const rampT = tex(cnv(256, 256, g => {
+    g.fillStyle = '#222428'; g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#ffb300';
+    for (let y = 0; y < 256; y += 44){
+      g.beginPath(); g.moveTo(20, y + 36); g.lineTo(128, y + 8); g.lineTo(236, y + 36);
+      g.lineTo(236, y + 18); g.lineTo(128, y - 10); g.lineTo(20, y + 18); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#ff6d00'; g.fillRect(0, 0, 16, 256); g.fillRect(240, 0, 16, 256);
+  }), false);
+  const deckGeo = new THREE.PlaneGeometry(RW - .1, Math.hypot(RL, RH));
+  deckGeo.rotateX(-Math.PI / 2 - Math.atan2(RH, RL));
+  const rampMat = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: .7, metalness: .25 });
+  const deckMat = new THREE.MeshStandardMaterial({ map: rampT, roughness: .55, emissive: 0x552200, emissiveIntensity: .35 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xffc107, roughness: .4, metalness: .3 });
+  for (let i = 0; i < chosen.length; i++){
+    const c = chosen[i], dx = (c.b[0] - c.a[0]) / c.L, dz = (c.b[1] - c.a[1]) / c.L;
+    const t = .42 + (i % 3) * .08;
+    const laneOff = (i % 2 ? 1 : -1) * Math.min(3.0, c.w * .22);
+    const x = lerp(c.a[0], c.b[0], t) + dz * laneOff;
+    const z = lerp(c.a[1], c.b[1], t) - dx * laneOff;
+    const th = Math.atan2(dx, dz), gy = groundAt(x, z);
+    const grp = new THREE.Group();
+    const body = new THREE.Mesh(wedgeG, rampMat); body.castShadow = body.receiveShadow = true; grp.add(body);
+    const deck = new THREE.Mesh(deckGeo, deckMat); deck.position.set(0, RH * .5 + .03, 0); grp.add(deck);
+    for (const sx of [-RW / 2 + .12, RW / 2 - .12]){
+      const r = new THREE.Mesh(boxG(.18, .28, Math.hypot(RL, RH)), railMat);
+      r.position.set(sx, RH * .5 + .14, 0); r.rotation.x = -Math.atan2(RH, RL); grp.add(r);
+    }
+    const sp = makeSprite('🚀 STUNT', '#ffeb3b'); sp.scale.set(5.5, 1.5, 1); sp.position.set(0, RH + 2.4, RL * .35); grp.add(sp);
+    grp.position.set(x, gy, z); grp.rotation.y = th; scene.add(grp);
+    STUNT_RAMPS.push({ x, z, gy, th, fx: dx, fz: dz, rx: -dz, rz: dx, W: RW, L: RL, H: RH, slope: RH / RL, name: c.name, sp });
+  }
+}
+function rampAt(x, z){
+  for (let i = 0; i < STUNT_RAMPS.length; i++){
+    const r = STUNT_RAMPS[i], dx = x - r.x, dz = z - r.z;
+    if (Math.abs(dx) > 10 || Math.abs(dz) > 10) continue;
+    const u = dx * r.fx + dz * r.fz, v = dx * r.rx + dz * r.rz;
+    if (Math.abs(v) <= r.W * .56 && u >= -r.L * .52 && u <= r.L * .52){
+      const k = clamp((u + r.L * .5) / r.L, 0, 1);
+      return { h: k * r.H, u, k, slope: r.slope, fx: r.fx, fz: r.fz, L: r.L, ramp: r };
+    }
+  }
+  return null;
+}
+
+// ============================== MP-09 SPEED TRAPS (RADAR CAMERAS) ==============================
+const SPEED_TRAPS = [];
+function buildSpeedTraps(){
+  const cands = [];
+  for (let i = 0; i < EDGES.length; i++){
+    const e = EDGES[i], a = NODES[e[0]], b = NODES[e[1]];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const rw = (e[2] === 'ab' || e[2] === 'ring') ? 16 : 12;
+    if (L >= 85) cands.push({ i, a, b, L, w: rw, name: e[3] || 'Indore Highway' });
+  }
+  cands.sort((p, q) => q.L - p.L);
+  // Pick 8 speed traps spaced cleanly across the city (offset from stunt ramps at t=.74)
+  const chosen = cands.slice(0, 8);
+  const poleM = new THREE.MeshStandardMaterial({ color: 0xb0bec5, metalness: .65, roughness: .35 });
+  const signM = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
+  for (let i = 0; i < chosen.length; i++){
+    const c = chosen[i], dx = (c.b[0] - c.a[0]) / c.L, dz = (c.b[1] - c.a[1]) / c.L;
+    const x = lerp(c.a[0], c.b[0], .74), z = lerp(c.a[1], c.b[1], .74), th = Math.atan2(dx, dz), gy = groundAt(x, z);
+    const span = c.w + 2.5;
+    const grp = new THREE.Group();
+    for (const sx of [-span / 2, span / 2]){
+      const p = new THREE.Mesh(cylG(.2, .24, 6.8, 8), poleM); p.position.set(sx, 3.4, 0); grp.add(p);
+    }
+    const bar = new THREE.Mesh(boxG(span + .4, .45, .45), poleM); bar.position.set(0, 6.7, 0); grp.add(bar);
+    const led = new THREE.Mesh(boxG(3.6, .9, .52), signM); led.position.set(0, 6.7, 0); grp.add(led);
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 });
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), flashMat); flash.position.set(0, 6.1, 0); grp.add(flash);
+    const sp = makeSprite('📷 SPEED TRAP', '#00e5ff'); sp.scale.set(6.4, 1.5, 1); sp.position.set(0, 8.4, 0); grp.add(sp);
+    grp.position.set(x, gy, z); grp.rotation.y = th; scene.add(grp);
+    SPEED_TRAPS.push({ id: i, name: c.name, x, z, cd: 0, flashMat, flashT: 0, sp });
+  }
+}
+function stepSpeedTraps(dt, car, onTrap){
+  const kmh = Math.round((car.speed || 0) * 3.6);
+  for (let i = 0; i < SPEED_TRAPS.length; i++){
+    const st = SPEED_TRAPS[i];
+    if (st.cd > 0) st.cd -= dt;
+    if (st.flashT > 0){ st.flashT = Math.max(0, st.flashT - dt); st.flashMat.opacity = st.flashT * 2.8; }
+    if (st.cd <= 0 && kmh >= 60 && Math.abs(car.x - st.x) < 7.5 && Math.abs(car.z - st.z) < 7.5){
+      st.cd = 10; st.flashT = .35;
+      onTrap(st, kmh);
+    }
+  }
+}
+
+// ============================== INDORI STREET FOOD POWER-UP STALLS ==============================
+const FOOD_STALLS = [
+  { id: 'poha',    name: '56 Dukan Poha-Jalebi',    emoji: '🍲', x: 112,  z: -42,  cost: 30, buff: 'poha',   dur: 30, desc: 'Full Repair + Nitro + 30s +20% Speed & 2x Cash!' },
+  { id: 'garadu',  name: 'Sarafa Garam Garadu',     emoji: '🌶️', x: -138, z: -26,  cost: 40, buff: 'garadu', dur: 25, desc: '25s Infinite Spicy Nitro + Fire Exhaust!' },
+  { id: 'dahi',    name: 'Joshi Flying Dahi Bada',  emoji: '🥣', x: -78,  z: -12,  cost: 50, buff: 'swag',   dur: 25, desc: '25s Police Immunity + 3x Drift & Stunt Cash!' },
+  { id: 'shikanji',name: 'Vijay Nagar Shikanji',    emoji: '🥤', x: 226,  z: -242, cost: 35, buff: 'poha',   dur: 30, desc: 'Full Repair + Nitro + 30s +20% Speed & 2x Cash!' },
+];
+function buildFoodStalls(){
+  const awningColors = [0xff6f00, 0xd81b60, 0x00897b, 0xf9a825];
+  FOOD_STALLS.forEach((f, i) => {
+    const gy = groundAt(f.x, f.z);
+    const grp = new THREE.Group();
+    const base = new THREE.Mesh(boxG(3.6, 1.15, 2.0), new THREE.MeshStandardMaterial({ color: 0xffe0b2, roughness: .75 }));
+    base.position.y = .58; base.castShadow = base.receiveShadow = true; grp.add(base);
+    const top = new THREE.Mesh(boxG(4.1, .28, 2.5), new THREE.MeshStandardMaterial({ color: awningColors[i % awningColors.length], roughness: .6, emissive: awningColors[i % awningColors.length], emissiveIntensity: .2 }));
+    top.position.y = 2.65; grp.add(top);
+    const pM = new THREE.MeshStandardMaterial({ color: 0x5d4037, roughness: .8 });
+    for (const [px, pz] of [[-1.6, -.85], [1.6, -.85], [-1.6, .85], [1.6, .85]]){
+      const p = new THREE.Mesh(cylG(.06, .06, 2.6, 6), pM); p.position.set(px, 1.3, pz); grp.add(p);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 4.9, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7dff8a, side: THREE.DoubleSide, transparent: true, opacity: .75 }));
+    ring.position.y = .14; grp.add(ring);
+    const sp = makeSprite(`${f.emoji} ${f.name} (₹${f.cost})`, '#7dff8a'); sp.scale.set(9.5, 1.7, 1); sp.position.set(0, 4.2, 0); grp.add(sp);
+    grp.position.set(f.x, gy, f.z); scene.add(grp);
+    f.ring = ring; f.sp = sp;
+  });
+}
+function findNearFood(x, z){
+  for (const f of FOOD_STALLS){
+    if (Math.hypot(x - f.x, z - f.z) < 7.5) return f;
+  }
+  return null;
+}
+
