@@ -412,12 +412,34 @@ function setAutoPax(on){
   AUTO_PAX.visible = !!on;
   if (on && PM && PM.body) PM.body.add(AUTO_PAX);
 }
+function curbsidePt(x, z){
+  // Find nearest road edge to (x,z) and offset to sidewalk / building corner (clear of center road & buildings)
+  let bestE = EDGES[0], bestD = 1e18, bestT = .5;
+  for (let i = 0; i < EDGES.length; i++){
+    const e = EDGES[i], a = NODES[e[0]], b = NODES[e[1]];
+    const vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz || 1;
+    const t = clamp(((x - a[0]) * vx + (z - a[1]) * vz) / l2, 0, 1);
+    const qx = a[0] + t * vx, qz = a[1] + t * vz, d2 = (x - qx) ** 2 + (z - qz) ** 2;
+    if (d2 < bestD){ bestD = d2; bestE = e; bestT = t; }
+  }
+  const a = NODES[bestE[0]], b = NODES[bestE[1]];
+  const vx = b[0] - a[0], vz = b[1] - a[1], L = Math.hypot(vx, vz) || 1, ux = vx / L, uz = vz / L, nx = -uz, nz = ux;
+  const hw = (bestE[2] === 'ab' || bestE[2] === 'ring') ? 9.5 : 8;
+  // Step ~18m along the road away from intersection center so drop-off is right at the corner sidewalk!
+  const s = clamp(bestT * L, Math.min(18, L * .3), Math.max(L - 18, L * .7));
+  const bx = a[0] + ux * s, bz = a[1] + uz * s;
+  for (const off of [hw + 1.8, -(hw + 1.8), hw + .4, -(hw + .4)]){
+    const cx = clamp(bx + nx * off, -390, 390), cz = clamp(bz + nz * off, -390, 390);
+    if (!pointBlocked(cx, cz) && minRiverDist(cx, cz) > 9.5) return [cx, cz];
+  }
+  return [bx + nx * (hw - 1), bz + nz * (hw - 1)];
+}
 function pickAutoPickup(){
   let best = null;
   for (let k = 0; k < 35; k++){
     const n = NODES[Math.floor(Math.random() * NODES.length)];
     const d = Math.hypot(n[0] - P.x, n[1] - P.z);
-    if (d > 55 && d < 210){ best = [n[2], n[0], n[1]]; break; }
+    if (d > 55 && d < 210){ const [cx, cz] = curbsidePt(n[0], n[1]); best = [n[2] + ' Corner', cx, cz]; break; }
   }
   if (!best){ const d = pick(DESTS); best = [d[0], d[1], d[2]]; }
   return best;
@@ -431,6 +453,8 @@ function markerMesh(color, r, h){
 function emojiSprite(e, s){ const t = new THREE.CanvasTexture(cnv(128, 128, g => { g.font = '96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, 64, 72); })); const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, fog: false })); sp.scale.setScalar(s || 2.6); sp.renderOrder = 5; return sp; }
 const DEST = { mesh: null, x: 0, z: 0, on: false, sprite: null };
 function setupMarkers(){
+  // Snap all delivery & drop-off destinations to curbside / building corners (never middle of the road!)
+  for (const d of DESTS){ const [cx, cz] = curbsidePt(d[1], d[2]); d[1] = cx; d[2] = cz; }
   for (const m of MISSIONS){ const g = new THREE.Group(); g.add(markerMesh(m.color, 2.4, 2.6)); const sp = emojiSprite(m.emoji); sp.position.y = 4.2; g.add(sp); g.position.set(m.x, 0, m.z); scene.add(g); m.obj = g; m.sp = sp; }
   DEST.mesh = markerMesh(0xffeb3b, 3.2, 9); scene.add(DEST.mesh); DEST.mesh.visible = false;
   DEST.sprite = emojiSprite('📍', 3); scene.add(DEST.sprite); DEST.sprite.visible = false;
@@ -513,7 +537,7 @@ function updateMission(dt){
     const left = m.time - m.t;
     if (m.stage === 'pickup'){
       setHTML('obj', `🛺 Sawari uthao: <b>${m.pickup[0]}</b> &nbsp;•&nbsp; ⏱ ${fmtT(left)}${m.streak ? ` &nbsp;•&nbsp; 🔥 Streak ${m.streak}` : ''}`);
-      if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 11 && P.speed < 9){
+      if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 12.5 && P.speed < 9){
         let dsel, dist = 0;
         for (let k = 0; k < 30; k++){ const d = pick(DESTS); const dd = Math.hypot(d[1] - P.x, d[2] - P.z); if (dd > 170){ dsel = d; dist = dd; break; } }
         if (!dsel){ dsel = DESTS[2]; dist = 260; }
@@ -523,7 +547,7 @@ function updateMission(dt){
       } else if (left <= 0) endMission(m.earned > 0, '🛺 SAWARI CHALI GAYI', m.earned > 0 ? `Total auto kamai: ₹${m.earned}` : 'Dusra auto le liya bhiya!');
     } else {
       setHTML('obj', `🛺 Drop: <b>${m.dest[0]}</b> &nbsp;•&nbsp; ⏱ ${fmtT(left)} &nbsp;•&nbsp; Kiraya: <b>₹${m.fare}</b>`);
-      if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 11 && P.speed < 11){
+      if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 12.5 && P.speed < 11){
         const tip = Math.round(Math.max(0, left * 2) + m.streak * 25);
         const pay = m.fare + tip;
         m.streak++; m.earned += pay;
@@ -540,7 +564,7 @@ function updateMission(dt){
   } else if (m.id === 'poha'){
     const left = m.time - m.t;
     setHTML('obj', `🛵 <b>${m.app}</b>: ${m.item} → <b>${m.dest[0]}</b><br>⏱ ${fmtT(left)} &nbsp; Garmi: <b>${Math.round(m.quality)}%</b>`);
-    if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 10){
+    if (Math.hypot(P.x - DEST.x, P.z - DEST.z) < 12.5){
       const b2w = (P_SPEC.kind === 'bike' || P_SPEC.kind === 'scooter') ? 100 : 0;
       const rw = Math.round(280 + left * 5 + m.quality * 2 + b2w);
       endMission(true, `🛵 ${m.app} DELIVERED!`, `${m.item} garam pahucha! 5★ Rating${b2w ? ' +₹100 2W Bonus' : ''}  +₹${rw}`, rw);
