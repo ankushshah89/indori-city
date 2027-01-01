@@ -176,6 +176,7 @@ function findNearVehicle(){
   for (const v of PARKED){ const d = Math.hypot(v.car.x - FOOT.x, v.car.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'parked', v, name: v.spec.name }; } }
   for (const c of COPS){ if (!c.active) continue; const d = Math.hypot(c.x - FOOT.x, c.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'cop', c, name: 'Police SUV 🚓' }; } }
   for (const t of TRAFFIC){ if (!t.spawned) continue; const d = Math.hypot(t.x - FOOT.x, t.z - FOOT.z); if (d < bd + (t.type === 'bus' ? 2.5 : 0)){ bd = d; const sp = VEH_SPECS[t.type === 'car' ? 'sedan' : t.type]; best = { src: 'traffic', t, name: sp ? sp.name : 'Car 🚗' }; } }
+  for (const cw of COWS){ if (!cw.ok || cw.hit > 0) continue; const d = Math.hypot(cw.x - FOOT.x, cw.z - FOOT.z); if (d < bd){ bd = d; best = { src: 'cow', c: cw, name: 'Gau Mata Express 🐄' }; } }
   return best;
 }
 function attachHeadlightsTo(model){
@@ -207,13 +208,19 @@ function toggleVehicle(){
     FOOT.x = ex; FOOT.z = ez; FOOT.y = groundAt(ex, ez); FOOT.th = P.th; FOOT.vx = FOOT.vz = FOOT.speed = 0;
     FOOT.model.root.visible = true; FOOT.model.sync(FOOT.x, FOOT.y, FOOT.z, FOOT.th, 0, G.t);
     G.onFoot = true; CAM.init = false; sfx.engine(0, 0, false);
-    toast('🚶 Gaadi se utar gaye! Dusri gaadi ke paas jaake F dabao', 2.8);
+    toast('🚶 Gaadi se utar gaye! Dusri gaadi ya cow ke paas jaake F dabao', 2.8);
   } else {
     const nv = findNearVehicle();
-    if (!nv){ toast('Paas mein koi gaadi nahi hai bhiya! 🚶', 1.8); return; }
+    if (!nv){ toast('Paas mein koi gaadi ya cow nahi hai bhiya! 🚶', 1.8); return; }
     if (nv.src === 'parked'){
       PARKED = PARKED.filter(v => v !== nv.v);
       switchIntoCar(nv.v.car, nv.v.spec, nv.v.hp);
+    } else if (nv.src === 'cow'){
+      const cw = nv.c, { model, spec } = buildDrivable('cow');
+      const car = new Car(model, spec); car.r = spec.r; car.off = spec.off;
+      car.place(cw.x, cw.z, cw.th); cw.ok = false; cw.x = 9999; cw.z = 9999;
+      switchIntoCar(car, spec, 100); sfx.moo();
+      toast('🐄 Mooo! Gau Mata Express pe sawari shuru bhiya! (H = Moo)', 3.0);
     } else if (nv.src === 'traffic'){
       const t = nv.t, col = t.type === 'car' ? TCOLS[t.idx % TCOLS.length] : 0xffffff;
       const { model, spec } = buildDrivable(t.type, col);
@@ -319,7 +326,7 @@ function action(a){
   if (G.state !== 'drive') return;
   if (a === 'punch') doMelee('punch');
   else if (a === 'kick') doMelee('kick');
-  else if (a === 'horn' && !G.onFoot){ sfx.horn(); hornScare(); }
+  else if (a === 'horn' && !G.onFoot){ if (P_SPEC.kind === 'cow'){ sfx.moo(); toast('🐄 MOOOOO!!', 1.2); } else { sfx.horn(); hornScare(); } }
   else if (a === 'cam'){ CAM.mode = (CAM.mode + 1) % 3; toast(['🎥 Peeche se', '🎥 Door se', '🎥 Driver ki seat'][CAM.mode], 1.2); }
   else if (a === 'act') tryStartMission();
   else if (a === 'exit') toggleVehicle();
@@ -1098,7 +1105,7 @@ function tick(now){
   if (DEST.on){ DEST.sprite.position.y = 10 + Math.sin(G.t * 2.5) * .5; }
   updateCamera(dt, pos, !G.onFoot && !!P.ctl.nitro);
   // sound
-  sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked); sfx.rain(WORLD.rainK); sfx.radioStep(dt, true);
+  sfx.engine(G.onFoot ? 0 : P.speed, G.onFoot ? 0 : P.ctl.thr, !G.onFoot && !G.wrecked && P_SPEC.kind !== 'cow'); sfx.rain(WORLD.rainK); sfx.radioStep(dt, true);
   let cd = 1e9; for (const c of COPS) if (c.active) cd = Math.min(cd, Math.hypot(c.x - pos.x, c.z - pos.z)); sfx.siren(cd < 1e8 ? clamp(1 - cd / 220, .15, 1) : 0, G.t);
   updateHUD(dt); updateZone(dt); drawMinimap(); updateNavArrows(dt);
   G.saveT += dt; if (G.saveT > 8 && G.dirty){ G.saveT = 0; G.dirty = false; persist(); }
@@ -1208,7 +1215,7 @@ function init(){
   play.onclick = () => { $('optOv').classList.add('hidden'); $('ctrlOv').classList.add('hidden'); startGame(); };
   G.state = 'menu';
   if (/debug/.test(location.hash)) window.__city = {
-    G, P, FOOT, WORLD, TRAFFIC, COPS, RIVAL, PEDS, PARKED, renderer, scene, CAM,
+    G, P, FOOT, WORLD, TRAFFIC, COPS, RIVAL, PEDS, COWS, PARKED, renderer, scene, CAM,
     warp(x, z, th){ const t = curPos(); if (G.onFoot){ FOOT.x = x; FOOT.z = z; FOOT.th = th || 0; } else P.place(x, z, th || 0); CAM.init = false; },
     set(k, v){ if (k === 'hour'){ WORLD.hour = v; } else if (k === 'rain'){ WORLD.rainTarget = v; WORLD.rainK = v; WORLD.wet = v; WORLD.weatherT = 999; } else if (k === 'freeze') WORLD.frozen = v; else if (k === 'money') G.money = v; },
     start(id){ startMission(id); }, play(){ startGame(); }, addHeat, damageCar, repairCar, clearWanted, bribePolice, toggleVehicle, openMap, closeMap, doMelee,

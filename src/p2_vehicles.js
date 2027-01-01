@@ -1136,8 +1136,10 @@ class Car {
     }
   }
   sync(){
-    const m = this.m; m.root.position.set(this.x, this.y, this.z); m.root.rotation.y = this.th;
-    m.body.rotation.z = this.roll; m.body.rotation.x = this.pitch;
+    const m = this.m;
+    const trot = m.isCow && this.speed > .4 ? Math.sin(this.wrot * .85) : 0;
+    m.root.position.set(this.x, this.y + Math.abs(trot) * .11, this.z); m.root.rotation.y = this.th;
+    m.body.rotation.z = this.roll + trot * .07; m.body.rotation.x = this.pitch + Math.abs(trot) * .04;
     for (const w of m.wheels){ w.spin.rotation.x = this.wrot; if (w.front) w.steer.rotation.y = this.steer * 1.0; }
   }
 }
@@ -1534,7 +1536,24 @@ const VEH_SPECS = {
   pulsar:    { kind: 'pulsar',    name: 'Bajaj Pulsar 🏍️',     trait: '⚡ Sporty Street Fighter',      maxV: 46, acc: 21.5, brk: 33, grip: 12.8, turn: 1.42, armor: 1.55, mass: .54, r: .58, off: .52 },
   auto:      { kind: 'auto',      name: 'Indori Auto 🛺',      trait: '🌀 Sharp Turns • Sawari Mode',  maxV: 25, acc: 15, brk: 24, grip: 11, turn: 1.45, armor: 1.45, mass: .65, r: .85, off: .7 },
   bus:       { kind: 'bus',       name: 'Indore iBus 🚌',      trait: '🦏 Unstoppable BRTS Tank',      maxV: 27, acc: 8, brk: 19, grip: 6.8, turn: .62, armor: .3, mass: 4.5, r: 1.35, off: 3.6 },
+  cow:       { kind: 'cow',       name: 'Gau Mata Express 🐄', trait: '🐄 Slow • Holy Armor • H=Moo!', maxV: 19, acc: 13, brk: 26, grip: 13, turn: 1.55, armor: .45, mass: 2.2, r: .9, off: .65 },
 };
+function cowRideGeo(){
+  const W = 0xece6da, B = 0x3b3b3b, parts = [];
+  // Indori cow body
+  parts.push({ g: at(boxG(.8, .75, 1.7), 0, 1.05, 0), c: W }, { g: at(boxG(.5, .3, .6), 0, 1.5, .45), c: W }, { g: at(boxG(.42, .48, .62), 0, 1.25, 1.12), c: W }, { g: at(boxG(.3, .22, .2), 0, 1.1, 1.45), c: 0xd9a8a0 });
+  parts.push({ g: at(boxG(.06, .3, .06), .14, 1.6, 1.0), c: B }, { g: at(boxG(.06, .3, .06), -.14, 1.6, 1.0), c: B }, { g: at(boxG(.3, .08, .1), .3, 1.38, 1.05), c: W }, { g: at(boxG(.3, .08, .1), -.3, 1.38, 1.05), c: W });
+  for (const [x, z] of [[.28, .62], [-.28, .62], [.28, -.62], [-.28, -.62]]) parts.push({ g: at(boxG(.16, .72, .16), x, .36, z), c: W });
+  parts.push({ g: at(boxG(.06, .7, .06), 0, .95, -.88), c: B }, { g: at(boxG(.5, .2, .5), .1, 1.2, -.2), c: 0x8d6e63 });
+  // Bhiya riding proudly on top!
+  parts.push({ g: at(boxG(.42, .52, .24), 0, 1.74, -.12), c: 0xff6f00 }); // saffron jacket
+  parts.push({ g: at(new THREE.SphereGeometry(.145, 8, 6), 0, 2.16, -.10), c: 0xb07546 });
+  parts.push({ g: at(new THREE.SphereGeometry(.155, 8, 5, 0, Math.PI * 2, 0, Math.PI * .55), 0, 2.18, -.11), c: 0x1a1410 });
+  parts.push({ g: at(boxG(.18, .05, .04), 0, 2.17, .04), c: 0x111111 }); // sunglasses
+  parts.push({ g: at(boxG(.14, .44, .14), .44, 1.28, -.06), c: 0x1a2639 }, { g: at(boxG(.14, .44, .14), -.44, 1.28, -.06), c: 0x1a2639 }); // legs straddling cow
+  parts.push({ g: at(boxG(.11, .11, .48), .25, 1.76, .20), c: 0xff6f00 }, { g: at(boxG(.11, .11, .48), -.25, 1.76, .20), c: 0xff6f00 }); // holding hump/horns
+  return { body: mergeParts(parts), lights: mergeLights([[at(boxG(.08, .08, .04), .14, 1.32, 1.44), 0x222222], [at(boxG(.08, .08, .04), -.14, 1.32, 1.44), 0x222222]]) };
+}
 function buildDrivable(kind, color, plate){
   const k = kind === 'car' ? 'sedan' : (VEH_SPECS[kind] ? kind : 'swift');
   const spec = Object.assign({}, VEH_SPECS[k]);
@@ -1574,7 +1593,7 @@ function buildDrivable(kind, color, plate){
     const m = buildHeroCar(isCop ? 0xf5f5f5 : (color ?? 0x111317), plate || (isCop ? 'MP09 POLICE' : 'MP09 THAR'), { suv: true, L: 4.6, W: 1.9, lightbar: isCop, stripe, damageable: true });
     scene.add(m.root); return { model: m, spec };
   }
-  const g = k === 'auto' ? autoGeo() : k === 'scooter' ? scooterGeo() : k === 'evscooter' ? evScooterGeo() : k === 'splendor' ? splendorGeo() : k === 'pulsar' ? pulsarGeo() : k === 'bike' ? bikeGeo() : busGeo();
+  const g = k === 'cow' ? cowRideGeo() : k === 'auto' ? autoGeo() : k === 'scooter' ? scooterGeo() : k === 'evscooter' ? evScooterGeo() : k === 'splendor' ? splendorGeo() : k === 'pulsar' ? pulsarGeo() : k === 'bike' ? bikeGeo() : busGeo();
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const bm = new THREE.Mesh(g.body, VC_MAT()); bm.castShadow = bm.receiveShadow = true;
   if (IS_2W(k)) bm.material.color.set(color ?? 0xe53935);
@@ -1586,5 +1605,5 @@ function buildDrivable(kind, color, plate){
     apply(hp){ const k = clamp(1 - hp / 100, 0, 1); bm.material.color.setScalar(lerp(1, .35, k * k)); bm.material.roughness = lerp(.32, .95, k); body.scale.set(lerp(1, .95, k), lerp(1, .86, k), lerp(1, .9, k)); },
     reset(){ this.apply(100); }
   };
-  return { model: { root, body, wheels: [], paintM: bm.material, lights: lm, bar: null, dmg }, spec };
+  return { model: { root, body, wheels: [], isCow: k === 'cow', paintM: bm.material, lights: lm, bar: null, dmg }, spec };
 }
